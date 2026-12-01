@@ -139,6 +139,9 @@ class AgentDock(QDockWidget):
         self.approval_selector.currentIndexChanged.connect(self.select_approval_mode)
         controls.addWidget(self.approval_selector)
         self.model_selector = QComboBox()
+        # Room for the model names offered; sized by content, Qt measures it once, possibly while still empty.
+        self.model_selector.setMinimumContentsLength(12)
+        self.model_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.model_selector.setAccessibleName(tr("Model"))
         self.model_selector.setToolTip(tr("Model for this session. Default follows the CLI settings."))
         controls.addWidget(self.model_selector)
