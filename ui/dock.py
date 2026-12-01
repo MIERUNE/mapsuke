@@ -4,7 +4,8 @@ from pathlib import Path
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
                                 QFrame, QHBoxLayout, QMenu, QMessageBox, QLabel, QPushButton, QScrollArea,
                                 QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
-from .chat import ChatInput, ChatTranscript, ContextRing, SettingsDialog, attachable, attachment_paths
+from .chat import (ChatInput, ChatTranscript, ContextRing, ElidedLabel, SettingsDialog, attachable,
+                   attachment_paths)
 from ..core.auth import LoginProcess
 from ..core.session import AgentSession, user_text
 from .session_picker import SessionPicker
@@ -90,7 +91,7 @@ class AgentDock(QDockWidget):
         self.transcript.cancel_requested.connect(session.cancel_queued)
         layout.addWidget(self.transcript, 1)
         status_row = QHBoxLayout()
-        self.status = QLabel()
+        self.status = ElidedLabel()
         self.status.hide()
         status_row.addWidget(self.status)
         self.wait_indicator = QLabel()
@@ -195,7 +196,9 @@ class AgentDock(QDockWidget):
 
     def set_status(self, text):
         # Idle needs no label; hiding it lets the status row collapse.
-        self.status.setText(text)
+        # A Processing progress message can run to many lines; the tooltip keeps it whole.
+        self.status.setText(" ".join(text.split()))
+        self.status.setToolTip(text)
         self.status.setVisible(bool(text))
 
     def show_approval(self, visible):
