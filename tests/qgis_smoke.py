@@ -156,6 +156,14 @@ for status in ("Mapsukeが作業中…", progress + "/data/input_raster.tif " * 
     assert not dock.status.grab().isNull()
     dock.set_busy(False)
 assert len(sizes) == 1 and dock.status.isHidden()
+# Starting a response does not change the dock's minimum width: the stop button keeps its room.
+body.layout().activate()
+idle = dock.minimumSizeHint().width()
+dock.set_busy(True)
+body.layout().activate()
+assert dock.minimumSizeHint().width() == idle and not dock.stop.isHidden()
+dock.set_busy(False)
+assert dock.stop.isHidden()
 # The new-session menu selects the provider. An untouched session can be reused.
 empty_session = dock.session.session_id
 empty_runtime = dock.session.runtime
