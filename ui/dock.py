@@ -1,9 +1,10 @@
 from ..i18n import tr
+import sys
 from qgis.PyQt.QtCore import Qt, QSize, QTimer, pyqtSignal
 from pathlib import Path
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
                                 QFrame, QHBoxLayout, QMenu, QMessageBox, QLabel, QPushButton, QScrollArea,
-                                QToolButton, QVBoxLayout, QWidget)
+                                QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 from .chat import (ChatInput, ChatTranscript, ContextRing, ElidedLabel, SettingsDialog, attachable,
                    attachment_paths)
 from ..core.auth import LoginProcess
@@ -46,6 +47,7 @@ class AgentDock(QDockWidget):
         self.login.url_found.connect(self.on_login_url)
         self.login.finished.connect(self.on_login_finished)
         self.reasoning_notice = None
+        self.tray = None
         body = QWidget()
         layout = QVBoxLayout(body)
         body.setObjectName("chatBody")
@@ -340,13 +342,40 @@ class AgentDock(QDockWidget):
         self.add_attachments(attachments)
 
     def notify(self, message):
-        """Bounce the Dock icon (macOS) or flash the taskbar until QGIS is active again.
+        """Show a desktop notification with the session title when QGIS is in the background."""
+        if not self.session.options["notifications"] or QApplication.activeWindow() is not None:
+            return
+        # Bounce the Dock icon (macOS) or flash the taskbar until QGIS is active again; unlike the tray
+        # message below, this needs no notification permission, and clicking it brings QGIS back.
+        QApplication.alert(self.parentWidget())
+        # Qt posts tray messages on macOS through NSUserNotification, which current macOS drops, so the
+        # tray icon would only flash an empty menu bar item there.
+        if sys.platform == "darwin" or not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        if self.tray is None:
+            self.tray = QSystemTrayIcon(self.parentWidget().windowIcon(), self)
+            self.tray.setToolTip("Mapsuke")
+            self.tray.messageClicked.connect(self.on_notification_clicked)
+            self.tray.activated.connect(self.on_notification_clicked)
+            QApplication.instance().applicationStateChanged.connect(self.on_application_state_changed)
+        body = " ".join(message.split())
+        self.tray.show()
+        self.tray.showMessage(self.session.listed_title, body[:120] + ("…" if len(body) > 120 else ""),
+                              QSystemTrayIcon.MessageIcon.Information)
 
-        Desktop notifications are not used: Qt posts them on macOS through NSUserNotification, which
-        current macOS drops, and the alert needs no permission and brings QGIS back when clicked.
-        Qt does nothing here while QGIS is the active application."""
-        if self.session.options["notifications"]:
-            QApplication.alert(self.parentWidget())
+    def on_notification_clicked(self, *args):
+        window = self.parentWidget()
+        if window.isMinimized():
+            window.showNormal()
+        window.raise_()
+        window.activateWindow()
+        self.show()
+        self.raise_()
+
+    def on_application_state_changed(self, state):
+        # The tray icon only exists to carry notifications; drop it once the user is back.
+        if state == Qt.ApplicationState.ApplicationActive and self.tray is not None:
+            self.tray.hide()
 
     def on_reasoning(self, reasoning):
         if self.reasoning_notice is None:
@@ -625,5 +654,8 @@ class AgentDock(QDockWidget):
 
     def shutdown(self):
         self.draft_timer.stop()
+        if self.tray is not None:
+            QApplication.instance().applicationStateChanged.disconnect(self.on_application_state_changed)
+            self.tray.hide()
         self.login.cancel()
         self.session.shutdown()
