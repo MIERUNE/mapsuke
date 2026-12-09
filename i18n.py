@@ -293,9 +293,6 @@ JA = {
     "Allow WebSearch + WebFetch": "WebSearch + WebFetchを許可する",
     "Allow web search and page fetching without a permission prompt. Off disables both WebSearch and WebFetch. Changes apply from the next message and are saved for future chats.": "Web検索とページ取得を確認なしで許可します。オフではWebSearchとWebFetchの両方を無効にします。次の送信から適用し、新しいチャットにも引き継ぎます。",
     "Allow web search without a permission prompt. Off disables web search. Changes apply from the next message and are saved for future chats.": "Web検索を確認なしで許可します。オフではWeb検索を無効にします。次の送信から適用し、新しいチャットにも引き継ぎます。",
-    "Save Mapsuke skills": "Mapsuke スキルを保存",
-    "Save the missing Mapsuke skills for {0}?\n\n{1}\n\nSave to: {2}\nExisting Mapsuke skills are updated automatically at each session start.": "{0} に不足している Mapsuke スキルを保存していいですか？\n\n{1}\n\n保存先: {2}\n既存の Mapsuke スキルはセッション開始時に毎回自動更新されます。",
-    "Could not save the Mapsuke skills: ": "Mapsuke スキルを保存できませんでした: ",
     "Temporary layer (not saved)": "一時レイヤ（保存しない）",
     "Download file": "ファイルをダウンロード",
     "Files": "ファイル",
@@ -321,6 +318,9 @@ JA = {
     "Response requires message and action": "応答にはmessageとactionが必要です",
     "action.kind must be run, ask, or finish": "action.kindはrun、ask、finishのいずれかである必要があります",
     "Rendering preview": "プレビューを描画中",
+    "Skill": "スキル",
+    "Skill: cartography": "スキル: 地図デザイン",
+    "Skill: export results": "スキル: 結果のエクスポート",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -636,9 +636,6 @@ TR = {
     "Allow WebSearch + WebFetch": "WebSearch + WebFetch'e izin ver",
     "Allow web search and page fetching without a permission prompt. Off disables both WebSearch and WebFetch. Changes apply from the next message and are saved for future chats.": "Web aramasına ve sayfa getirmeye izin istemeden izin ver. Kapalıyken hem WebSearch hem WebFetch devre dışı kalır. Değişiklikler bir sonraki mesajdan itibaren uygulanır ve sonraki sohbetler için kaydedilir.",
     "Allow web search without a permission prompt. Off disables web search. Changes apply from the next message and are saved for future chats.": "Web aramasına izin istemeden izin ver. Kapalıyken web araması devre dışı kalır. Değişiklikler bir sonraki mesajdan itibaren uygulanır ve sonraki sohbetler için kaydedilir.",
-    "Save Mapsuke skills": "Mapsuke becerilerini kaydet",
-    "Save the missing Mapsuke skills for {0}?\n\n{1}\n\nSave to: {2}\nExisting Mapsuke skills are updated automatically at each session start.": "{0} için eksik Mapsuke becerileri kaydedilsin mi?\n\n{1}\n\nKayıt konumu: {2}\nMevcut Mapsuke becerileri her oturum başında otomatik olarak güncellenir.",
-    "Could not save the Mapsuke skills: ": "Mapsuke becerileri kaydedilemedi: ",
     "Temporary layer (not saved)": "Geçici katman (kaydedilmez)",
     "Download file": "Dosya indir",
     "Files": "Dosyalar",
@@ -664,6 +661,9 @@ TR = {
     "Response requires message and action": "Yanıt, message ve action alanlarını gerektirir",
     "action.kind must be run, ask, or finish": "action.kind run, ask veya finish olmalıdır",
     "Rendering preview": "Önizleme oluşturuluyor",
+    "Skill": "Beceri",
+    "Skill: cartography": "Beceri: kartografya",
+    "Skill: export results": "Beceri: sonuçları dışa aktarma",
 }
 
 TR[PROCESSING_HELP] = "".join((

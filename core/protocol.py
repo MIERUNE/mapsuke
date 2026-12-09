@@ -3,7 +3,6 @@ from ..i18n import tr
 import base64
 import json
 import os
-import shutil
 from pathlib import Path
 
 _STRING = {"type": "string"}
@@ -146,6 +145,10 @@ Python:
   APIs common to QGIS 3/Qt 5 and QGIS 4/Qt 6, with unavoidable branches in one place;
   claim compatibility only with versions actually tested.
 
+Built-in skills: before these tasks, print the tool's SKILL output and follow it, once per conversation.
+- mapsuke:skill_cartography: making, styling, labelling or improving a map.
+- mapsuke:skill_export_results: creating an HTML page, PDF or report from results.
+
 Outputs:
 - Write final results to files (e.g. GeoPackage, GeoTIFF) whatever their size. Use memory
   layers or TEMPORARY_OUTPUT only for small intermediate or exploratory results; write
@@ -180,38 +183,11 @@ Reusable tools:
 """
 
 
-BUNDLED_SKILLS = Path(__file__).resolve().parents[1] / "skills"
-
-
 def user_skills_dir(provider):
     """The user-level folder the CLI loads skills from."""
     if provider == "codex":
         return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser() / "skills"
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "skills"
-
-
-def sync_bundled_skills(provider, executable, create_missing=False):
-    """Refresh bundled copies for one CLI; return folders needing creation consent.
-
-    Existing copies, including local edits, are overwritten on every call. Missing
-    folders are created only when the caller has obtained consent. Skip both when
-    the configured executable or its user configuration directory cannot be found.
-    """
-    if not executable or shutil.which(os.path.expanduser(str(executable))) is None:
-        return []
-    skills_dir = user_skills_dir(provider)
-    if not skills_dir.is_absolute() or not skills_dir.parent.is_dir():
-        return []
-    if (skills_dir.exists() or skills_dir.is_symlink()) and not skills_dir.is_dir():
-        return []
-    missing = []
-    for source in sorted(BUNDLED_SKILLS.glob("*/SKILL.md")):
-        target = skills_dir / source.parent.name
-        if create_missing or target.exists() or target.is_symlink():
-            shutil.copytree(source.parent, target, dirs_exist_ok=True)
-        else:
-            missing.append(target)
-    return missing
 
 
 def build_system_prompt(provider="claude", custom_prompt=""):

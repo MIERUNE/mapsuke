@@ -10,7 +10,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 auth_dir = tempfile.TemporaryDirectory()
 os.environ["QGIS_AUTH_DB_DIR_PATH"] = auth_dir.name
-# Keep bundled skill installation out of the real CLI folders.
+# Keep the skill inventory and settings out of the real CLI folders.
 cli_homes = tempfile.TemporaryDirectory()
 os.environ["CLAUDE_CONFIG_DIR"] = str(Path(cli_homes.name) / "claude")
 os.environ["CODEX_HOME"] = str(Path(cli_homes.name) / "codex")
@@ -100,17 +100,18 @@ def wait_until(predicate, seconds=15):
 
 iface = Iface()
 plugin = MapsukePlugin(iface, Path(settings_dir.name) / "sessions.sqlite3")
-with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes) as first_prompt:
+with patch.object(QMessageBox, "question") as first_prompt:
     plugin.initGui()
-assert first_prompt.call_count == 1
-assert not QSettings().contains("mapsuke/bundled_skills_prompted")
-bundled = sorted(path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md"))
-assert sorted(path.name for path in (Path(cli_homes.name) / "claude/skills").iterdir()) == bundled
+# Opening a session writes nothing into the CLI folders and asks nothing.
+assert first_prompt.call_count == 0
+assert list((Path(cli_homes.name) / "claude").iterdir()) == []
 assert not (Path(cli_homes.name) / "codex").exists()
-# Setup consent is exercised separately; keep later provider switches non-modal.
-from mapsuke_test.core.protocol import sync_bundled_skills
+# A personal skill for the per-chat skill choices below.
+skill_name = "sample"
+(Path(cli_homes.name) / "claude/skills/sample").mkdir(parents=True)
+(Path(cli_homes.name) / "claude/skills/sample/SKILL.md").write_text(
+    "---\nname: sample\ndescription: Sample\n---\n", encoding="utf-8")
 (Path(cli_homes.name) / "codex").mkdir()
-sync_bundled_skills("codex", sys.executable, create_missing=True)
 assert QgsApplication.processingRegistry().algorithmById('mapsuke:add_tool') is not None
 dock = plugin.dock
 assert dock is not None and not dock.isHidden()
@@ -1182,7 +1183,7 @@ instructions = sys.argv[sys.argv.index('--system-prompt') + 1]
 with Path(__file__).with_name('prompts.jsonl').open('a') as f:
     f.write(json.dumps(instructions) + '\n')
 assert os.environ['CLAUDE_CONFIG_DIR'] + '/skills' in instructions
-assert 'name: mapsuke-cartography' not in instructions
+assert '# Designing maps' not in instructions
 assert ('--disable-slash-commands' not in sys.argv) == skills
 assert ('--strict-mcp-config' not in sys.argv) == connectors
 assert ('--mcp-config' not in sys.argv) == connectors
@@ -1220,7 +1221,6 @@ print(json.dumps({'type': 'result', 'session_id': sid,
     assert dock.session.options['enable_skills'] and dock.session.options['enable_connectors']
     dock.session.load(enabled_session)
     assert dock.session.options['enable_skills'] and dock.session.options['enable_connectors']
-    skill_name = bundled[0]
     dialog = SettingsDialog(dock.session.options)
     dialog.capabilities.skill_choices[skill_name].setCurrentIndex(2)
     dialog.capabilities.refresh()
@@ -1260,7 +1260,7 @@ assert 'sandbox_mode="read-only"' in sys.argv
 assert 'forced_login_method="chatgpt"' in sys.argv
 instructions = json.loads(next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('developer_instructions=')))
 assert os.environ['CODEX_HOME'] + '/skills' in instructions
-assert 'name: mapsuke-cartography' not in instructions
+assert '# Designing maps' not in instructions
 assert 'mcp_servers.test_server.enabled=false' in sys.argv
 assert '--dangerously-bypass-approvals-and-sandbox' not in sys.argv
 assert json.loads(Path(sys.argv[sys.argv.index('--output-schema') + 1]).read_text())['required'] == ['message', 'title', 'action']

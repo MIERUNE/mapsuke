@@ -14,6 +14,7 @@ Mapsuke running in QGIS. Map data © [OpenStreetMap contributors](https://www.op
 - **Your own agent:** Use your Claude Code or Codex CLI login, or an API key.
 - **Python in QGIS:** The agent runs Python with QGIS and Processing tools. This code has the same file and network permissions as QGIS; review it before running it.
 - **Processing tools as skills:** The agent discovers the Processing tools available in QGIS and uses them like skills.
+- **Built-in skills:** Map design and export know-how ships as `mapsuke:skill_*` Processing tools the agent reads when a task calls for it. Nothing is copied into your CLI's skills folder.
 - **Reusable workflows:** Save routine operations as Processing scripts.
 
 ## Usage
@@ -23,4 +24,4 @@ Mapsuke running in QGIS. Map data © [OpenStreetMap contributors](https://www.op
 3. Select **New session**, choose Claude or Codex, and log in if prompted.
 4. Enter a request such as “Add a point in Sapporo.” In **Ask** mode, approve the generated Python before it runs.
 
-If QGIS cannot find the CLI, set its path in Mapsuke's settings. At each session start or restore, Mapsuke first checks that the selected CLI executable is available and its user configuration directory exists. If either cannot be confirmed, or an existing skills path is not a directory, skill synchronization and its prompt are skipped; install/run the CLI or correct its configured path before starting another session. When these checks pass, Mapsuke offers to save any missing bundled `mapsuke-*` skills for the selected CLI. Existing same-named bundled skills are overwritten with the bundled versions on every session start or restore, including local edits. Declining skips creation of missing skills and the offer returns at the next session start while they are missing; existing copies are still updated. Unrelated skill folders are left alone.
+If QGIS cannot find the CLI, set its path in Mapsuke's settings.
