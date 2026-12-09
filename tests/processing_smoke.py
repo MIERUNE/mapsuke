@@ -44,9 +44,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert registry.algorithmById('mapsuke:add_tool').flags() & Qgis.ProcessingAlgorithmFlag.NoThreading
     assert registry.algorithmById('mapsuke:project_state').flags() & Qgis.ProcessingAlgorithmFlag.NoThreading
     # Bundled guides are tools the agent reads, hidden from people.
-    guides = sorted(path.stem for path in (ROOT / 'guides').glob('*.md'))
-    assert guides == ['cartography', 'export_results']
-    for guide in guides:
+    for guide in ('cartography', 'export_results'):
         algorithm = registry.algorithmById('mapsuke:guide_' + guide)
         assert algorithm.flags() & Qgis.ProcessingAlgorithmFlag.HideFromToolbox
         assert 0 < len(algorithm.shortHelpString()) <= 160 and 'GUIDE' in algorithm.shortHelpString()

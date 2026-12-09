@@ -24,7 +24,6 @@ FIELD_LIMIT = 100
 IMAGE_LIMIT = 4
 IMAGE_EDGE = 1568
 IMAGE_BYTES = 2_000_000
-GUIDES = Path(__file__).resolve().parents[1] / "guides"
 ICON_PATH = Path(__file__).resolve().parents[1] / "icon" / "icon.png"
 # Images view_image prepared for the agent's next request; the bridge drains it per code block.
 pending_images = []
@@ -394,22 +393,122 @@ class AddTool(AgentAlgorithm):
         return {"ALGORITHM_ID": algorithm_id, "FILE": str(path)}
 
 
+# Working knowledge the agent reads on demand, one mapsuke:guide_<name> tool each:
+# name -> (description the catalog shows, text returned in GUIDE).
+GUIDES = {
+    "cartography": (
+        "Map design guide. Read GUIDE before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.",
+        """# Designing maps
+
+Make each map answer one clear question for its audience. Decide what the reader must compare or find, then choose the projection, extent, symbology, and map elements to serve that, keeping everything else visually quiet.
+
+## Clarify the message
+
+- From the conversation, determine the map's purpose, audience, area of interest, and medium (canvas, print layout, image, or web). Ask only about unknowns that would change the design; use reasonable defaults for the rest.
+- Choose a map type suited to the data: choropleth for rates or densities over areas, proportional or graduated symbols for counts or magnitudes, dot density for distributions, isolines or continuous rasters for fields, and categorized symbols for classes. Do not use a choropleth for raw counts over areas of different size; normalize by area or population, or use symbols.
+- Before choosing classes or styles, inspect layer attributes, value ranges, null values, CRS, extent, and feature count.
+
+## Choose the map projection
+
+Choose the display projection from what the map must let readers compare, not from the source data's CRS or the canvas CRS. Distortion matters most for wide extents (a country, continent, or the world); at municipal scale, a local projected CRS such as the Japan Plane Rectangular CS (EPSG:6669–6687) or UTM is usually sufficient.
+
+- Comparing sizes, densities, or distributions (choropleths, dot density, land use, population, damage extent, accumulated precipitation per area): use an equal-area projection such as Albers Equal Area Conic (mid-latitude regions), Lambert Azimuthal Equal Area (continents or polar regions), or Equal Earth / Mollweide (world).
+- Preserving local shapes and directions (weather charts with fronts, isobars, and wind; navigation; flow direction): use a conformal projection, as in WMO/JMA practice: Lambert Conformal Conic for mid-latitudes, Polar Stereographic for high latitudes, and Mercator near the equator.
+- Showing distance or direction from one point (epicenter, airport, facility service range): use Azimuthal Equidistant centered on that point.
+- World or continental overviews with no single property to preserve: use a compromise projection such as Winkel Tripel, Robinson, or Equal Earth. Do not use Web Mercator (EPSG:3857) for wide-area thematic maps, because it greatly inflates high-latitude areas.
+- Center conic and azimuthal projections on the map extent (central meridian, standard parallels, or projection center), creating a custom CRS from a PROJ string when no suitable EPSG code exists.
+- Set the projection on the layout map item, the export's rendering CRS, or the project display CRS with the user's consent, rather than rewriting source data. Keep area and distance calculations in an appropriate equal-area/projected CRS or ellipsoidal measurement, independent of the display projection.
+- XYZ/web tile basemaps are in Web Mercator, and reprojecting them blurs imagery and labels. When a non-Mercator projection matters, prefer a vector basemap or graticule; if a tile basemap is required, explain the trade-off. Web maps such as Leaflet.js also display in Web Mercator, so use a static image when a non-Mercator projection is needed there.
+- State the projection used (and why, if it is not obvious) in the map caption or notes.
+
+## Extent and scale
+
+- Frame the area of interest with a little context around it, and fix the extent and scale explicitly rather than relying on the current canvas state. When maps are compared, use the same extent, scale, and classification.
+- Match detail to scale: generalize or hide layers that become clutter at small scales, and use scale-dependent visibility or simplified data where needed.
+- Add an inset or locator map when readers may not recognize the area.
+
+## Classification and color
+
+- Choose class breaks from the data distribution and purpose: natural breaks for clustered data, quantiles for ranking, equal intervals or round-number breaks for easy reading, and fixed thresholds for regulatory or domain-defined levels. Use around 4–7 classes, and check that no class is empty or dominates unintentionally.
+- Use a sequential palette for ordered magnitudes, a diverging palette only when there is a meaningful midpoint (zero, average, or target), and a qualitative palette for unordered categories. Prefer colorblind-safe palettes such as ColorBrewer or viridis, and keep lightness monotonic in sequential schemes.
+- Follow domain conventions where they exist (e.g. hazard levels, land-use codes, official color schemes for precipitation or seismic intensity).
+- Do not render missing, suppressed, or out-of-scope data the same as zero or the lowest class; give it a distinct neutral symbol and explain it in the legend.
+
+## Symbols, draw order, and labels
+
+- Put the thematic layer on top and make reference layers (boundaries, roads, water, basemap) lighter or thinner so they support rather than compete. Order layers so points and lines are not hidden by polygons.
+- Size proportional symbols by area, not radius, and draw large symbols beneath small ones. Avoid heavy outlines and effects that add noise.
+- Label only features the reader needs, with a font that supports the map's language and script. Use buffers or halos for legibility over busy backgrounds, avoid overlaps, and check label placement at the final scale and resolution.
+
+## Map elements
+
+- Include a legend for every symbol that needs explanation, with a clear title, units, and classes that match the rendered colors. Omit layers that do not need explanation, such as basemaps.
+- Add a scale bar when distances matter and a north arrow when orientation is not obvious or north is not up; omit them on small-scale maps where they would mislead because of distortion. Use a graticule when geographic position or projection shape matters.
+- Credit data sources and basemap attribution, and include the date or period of the data when relevant.
+
+## Apply and verify
+
+- Keep track of any changes to existing layer styles, visibility, or the project CRS, and restore them afterward unless the user asked for a permanent change. Prefer layout-specific settings (locked layers and styles, map themes) for output maps.
+- Render the finished map to an image with `preview_in_background` (the canvas, or the layout page) and look at it, checking legibility, class and legend correspondence, label collisions, hidden features, and projection. Fix problems and re-render before reporting.
+"""),
+    "export_results": (
+        "Export guide. Read GUIDE before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.",
+        """# Exporting results
+
+Produce the requested artifact from the current QGIS project or specified data. Scale the content to the request: a map export may need only the map, legend, and sources; a report may also need findings, tables, methods, and limitations.
+
+## Determine what to export
+
+- Identify the requested content from the conversation and project: the current map, a print layout, specified layers, tables, charts, or analysis results. Resolve which view or result "this" refers to before exporting if more than one is plausible.
+- Honor an explicit format. "Export as HTML" is enough to select HTML without asking whether the user wants a report. If none is specified, consider PDF for printing and fixed page layouts, or HTML for browser viewing and interaction; state the chosen format.
+- For an export of existing work, preserve the requested view, styles, and content. Add layout elements only as needed for the artifact to be understandable. Do not invent a report structure, run new analysis, or redesign the map unless requested or needed to satisfy the export.
+- Write any captions or prose in the requested language, otherwise the conversation's language. Keep data values, attribute names, and place names as they appear in the source unless translation is requested.
+- Record available data sources, acquisition dates, coverage periods, and analysis conditions where relevant. Do not invent missing provenance or results of analyses that were not run.
+
+## Maps and HTML output
+
+- Apply mapsuke-cartography when creating or improving maps. When exporting an existing map, visually verify the exported view without silently changing the user's design.
+- Use interactive HTML maps when exploring locations, layers, or feature details helps the reader; use static QGIS maps when a fixed view communicates the result sufficiently. Check feature count, vertex count, and exported size before choosing an interactive map; simplify data or use a static image if it is too heavy. Follow the projection requirements in mapsuke-cartography when choosing the map technology.
+- Choose background layers for the map's purpose: roads and place names for local orientation, a graticule for geographic coordinates, or no background when it adds no useful context.
+- Keep HTML assets portable with embedded images/data or accompanying files referenced by relative paths. Account for external scripts and tile services when deciding whether the output will work offline; do not claim offline support without checking it.
+
+## When creating a report
+
+Build on the exported content with the evidence and explanation the reader needs. Keep observed facts separate from interpretation and do not pad pages with a fixed chapter structure.
+
+- Determine the purpose, audience, area and period of interest, and required comparisons. Lead with the results, followed by supporting maps, figures, methods, and limitations.
+- Define what is being aggregated and in which units. Investigate missing values, duplicates, row inflation from joins, and the CRS used for area/distance calculations when they affect the results, and record how you handled them.
+- Compute numbers from actual aggregation, and keep counts, denominators, units, and rounding consistent. Align comparison conditions and explain anything that cannot be aligned.
+- Give tables and figures meaningful titles and units. Include aggregates needed for decisions rather than pasting full attribute tables.
+- Distinguish what the data shows, possible explanations, and unverified points. Do not assert causation from correlation alone, and place uncertainty and out-of-scope areas close to the conclusions.
+
+## When using a QGIS print layout
+
+For a new layout, decide paper size, orientation, margins, and the regions for map, text, and legend before placing items. Unless specified, default to A4 with roughly 15 mm outer margins. Preserve an existing layout's dimensions and arrangement when it is the export target.
+
+- Give the map ample space, place legends beside their maps without overlapping content, and align item edges. For a report, keep each page focused and split long text or tables across pages rather than crowding them around the map.
+- Place titles, captions, tables, and sources with the actual wording and a font that supports the output's language and script. Confirm the text fits; adjust wrapping, line spacing, and column widths instead of shrinking it to an unreadable size.
+- Before exporting, inspect each item's position and size and fix unintended overlaps or content outside the page.
+
+## Export and verify
+
+- Inspect the exported artifact. Render every PDF page to an image; check clipped text, missing glyphs, margins, table overflow, misplaced or missing maps and legends, page breaks, and resolution. For HTML, verify that the page, images, maps, and relative asset paths work, and exercise any interactive controls. Fix problems and re-export.
+- Check that the artifact matches the requested map extent, layers, styles, and content. Cross-check any numbers and conditions across text, tables, and figures. If visual or interactive verification is unavailable, state what was verified and what remains unchecked.
+- On completion, give the deliverable path, a brief description of its content, verification status, and important limitations. Share or upload externally only when asked.
+"""),
+}
+
+
 class Guide(AgentAlgorithm):
-    """Working knowledge the agent reads on demand, from guides/<name>.md.
-
-    The file's first line is the description the catalog shows; the rest is the guide.
-    """
-
-    def __init__(self, path):
+    def __init__(self, guide):
         super().__init__()
-        self.path = path
-        self.description, self.text = path.read_text(encoding="utf-8").split("\n", 1)
+        self.guide = guide
 
     def name(self):
-        return "guide_" + self.path.stem
+        return "guide_" + self.guide
 
     def displayName(self):
-        return tr("Guide: ") + self.path.stem.replace("_", " ")
+        return tr("Guide: ") + self.guide.replace("_", " ")
 
     def group(self):
         return tr("Guides")
@@ -418,7 +517,7 @@ class Guide(AgentAlgorithm):
         return "guides"
 
     def createInstance(self):
-        return Guide(self.path)
+        return Guide(self.guide)
 
     def flags(self):
         # Text for the agent; nothing a person would run from the toolbox or a model.
@@ -426,13 +525,13 @@ class Guide(AgentAlgorithm):
                 | Qgis.ProcessingAlgorithmFlag.HideFromModeler)
 
     def shortHelpString(self):
-        return self.description
+        return GUIDES[self.guide][0]
 
     def initAlgorithm(self, config=None):
         self.addOutput(QgsProcessingOutputString("GUIDE", tr("Guide")))
 
     def processAlgorithm(self, parameters, context, feedback):
-        return {"GUIDE": self.text.strip()}
+        return {"GUIDE": GUIDES[self.guide][1]}
 
 
 class AgentProcessingProvider(QgsProcessingProvider):
@@ -455,5 +554,5 @@ class AgentProcessingProvider(QgsProcessingProvider):
         self.addAlgorithm(DownloadFile())
         self.addAlgorithm(ProjectState())
         self.addAlgorithm(ViewImage())
-        for path in sorted(GUIDES.glob("*.md")):
-            self.addAlgorithm(Guide(path))
+        for guide in GUIDES:
+            self.addAlgorithm(Guide(guide))
