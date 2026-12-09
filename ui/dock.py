@@ -1,4 +1,5 @@
 from ..i18n import tr
+import sys
 from qgis.PyQt.QtCore import Qt, QSize, QTimer, pyqtSignal
 from pathlib import Path
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
@@ -347,7 +348,9 @@ class AgentDock(QDockWidget):
         # Bounce the Dock icon (macOS) or flash the taskbar until QGIS is active again; unlike the tray
         # message below, this needs no notification permission, and clicking it brings QGIS back.
         QApplication.alert(self.parentWidget())
-        if not QSystemTrayIcon.isSystemTrayAvailable():
+        # Qt posts tray messages on macOS through NSUserNotification, which current macOS drops, so the
+        # tray icon would only flash an empty menu bar item there.
+        if sys.platform == "darwin" or not QSystemTrayIcon.isSystemTrayAvailable():
             return
         if self.tray is None:
             self.tray = QSystemTrayIcon(self.parentWidget().windowIcon(), self)
