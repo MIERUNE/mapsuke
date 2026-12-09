@@ -319,8 +319,9 @@ JA = {
     "action.kind must be run, ask, or finish": "action.kindはrun、ask、finishのいずれかである必要があります",
     "Rendering preview": "プレビューを描画中",
     "Guides": "ガイド",
-    "Guide: ": "ガイド: ",
     "Guide": "ガイド",
+    "Guide: cartography": "ガイド: 地図デザイン",
+    "Guide: export results": "ガイド: 結果のエクスポート",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -662,8 +663,9 @@ TR = {
     "action.kind must be run, ask, or finish": "action.kind run, ask veya finish olmalıdır",
     "Rendering preview": "Önizleme oluşturuluyor",
     "Guides": "Kılavuzlar",
-    "Guide: ": "Kılavuz: ",
     "Guide": "Kılavuz",
+    "Guide: cartography": "Kılavuz: kartografya",
+    "Guide: export results": "Kılavuz: sonuçları dışa aktarma",
 }
 
 TR[PROCESSING_HELP] = "".join((

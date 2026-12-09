@@ -393,12 +393,39 @@ class AddTool(AgentAlgorithm):
         return {"ALGORITHM_ID": algorithm_id, "FILE": str(path)}
 
 
-# Working knowledge the agent reads on demand, one mapsuke:guide_<name> tool each:
-# name -> (description the catalog shows, text returned in GUIDE).
-GUIDES = {
-    "cartography": (
-        "Map design guide. Read GUIDE before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.",
-        """# Designing maps
+class Guide(AgentAlgorithm):
+    """Working knowledge the agent reads on demand: one tool per guide.
+
+    Subclasses set DESCRIPTION, which the catalog shows, and TEXT, returned in GUIDE.
+    """
+
+    def group(self):
+        return tr("Guides")
+
+    def groupId(self):
+        return "guides"
+
+    def createInstance(self):
+        return type(self)()
+
+    def flags(self):
+        # Text for the agent; nothing a person would run from the toolbox or a model.
+        return (super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox
+                | Qgis.ProcessingAlgorithmFlag.HideFromModeler)
+
+    def shortHelpString(self):
+        return self.DESCRIPTION
+
+    def initAlgorithm(self, config=None):
+        self.addOutput(QgsProcessingOutputString("GUIDE", tr("Guide")))
+
+    def processAlgorithm(self, parameters, context, feedback):
+        return {"GUIDE": self.TEXT}
+
+
+class CartographyGuide(Guide):
+    DESCRIPTION = ("Map design guide. Read GUIDE before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.")
+    TEXT = """# Designing maps
 
 Make each map answer one clear question for its audience. Decide what the reader must compare or find, then choose the projection, extent, symbology, and map elements to serve that, keeping everything else visually quiet.
 
@@ -450,10 +477,18 @@ Choose the display projection from what the map must let readers compare, not fr
 
 - Keep track of any changes to existing layer styles, visibility, or the project CRS, and restore them afterward unless the user asked for a permanent change. Prefer layout-specific settings (locked layers and styles, map themes) for output maps.
 - Render the finished map to an image with `preview_in_background` (the canvas, or the layout page) and look at it, checking legibility, class and legend correspondence, label collisions, hidden features, and projection. Fix problems and re-render before reporting.
-"""),
-    "export_results": (
-        "Export guide. Read GUIDE before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.",
-        """# Exporting results
+"""
+
+    def name(self):
+        return "guide_cartography"
+
+    def displayName(self):
+        return tr("Guide: cartography")
+
+
+class ExportResultsGuide(Guide):
+    DESCRIPTION = ("Export guide. Read GUIDE before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.")
+    TEXT = """# Exporting results
 
 Produce the requested artifact from the current QGIS project or specified data. Scale the content to the request: a map export may need only the map, legend, and sources; a report may also need findings, tables, methods, and limitations.
 
@@ -495,43 +530,13 @@ For a new layout, decide paper size, orientation, margins, and the regions for m
 - Inspect the exported artifact. Render every PDF page to an image; check clipped text, missing glyphs, margins, table overflow, misplaced or missing maps and legends, page breaks, and resolution. For HTML, verify that the page, images, maps, and relative asset paths work, and exercise any interactive controls. Fix problems and re-export.
 - Check that the artifact matches the requested map extent, layers, styles, and content. Cross-check any numbers and conditions across text, tables, and figures. If visual or interactive verification is unavailable, state what was verified and what remains unchecked.
 - On completion, give the deliverable path, a brief description of its content, verification status, and important limitations. Share or upload externally only when asked.
-"""),
-}
-
-
-class Guide(AgentAlgorithm):
-    def __init__(self, guide):
-        super().__init__()
-        self.guide = guide
+"""
 
     def name(self):
-        return "guide_" + self.guide
+        return "guide_export_results"
 
     def displayName(self):
-        return tr("Guide: ") + self.guide.replace("_", " ")
-
-    def group(self):
-        return tr("Guides")
-
-    def groupId(self):
-        return "guides"
-
-    def createInstance(self):
-        return Guide(self.guide)
-
-    def flags(self):
-        # Text for the agent; nothing a person would run from the toolbox or a model.
-        return (super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox
-                | Qgis.ProcessingAlgorithmFlag.HideFromModeler)
-
-    def shortHelpString(self):
-        return GUIDES[self.guide][0]
-
-    def initAlgorithm(self, config=None):
-        self.addOutput(QgsProcessingOutputString("GUIDE", tr("Guide")))
-
-    def processAlgorithm(self, parameters, context, feedback):
-        return {"GUIDE": GUIDES[self.guide][1]}
+        return tr("Guide: export results")
 
 
 class AgentProcessingProvider(QgsProcessingProvider):
@@ -554,5 +559,5 @@ class AgentProcessingProvider(QgsProcessingProvider):
         self.addAlgorithm(DownloadFile())
         self.addAlgorithm(ProjectState())
         self.addAlgorithm(ViewImage())
-        for guide in GUIDES:
-            self.addAlgorithm(Guide(guide))
+        self.addAlgorithm(CartographyGuide())
+        self.addAlgorithm(ExportResultsGuide())
