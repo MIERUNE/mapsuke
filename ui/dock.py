@@ -1,6 +1,5 @@
 from ..i18n import tr
-import sys
-from qgis.PyQt.QtCore import Qt, QProcess, QSize, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QSize, QTimer, pyqtSignal
 from pathlib import Path
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
                                 QFrame, QHBoxLayout, QMenu, QMessageBox, QLabel, QPushButton, QScrollArea,
@@ -345,16 +344,9 @@ class AgentDock(QDockWidget):
         """Show a desktop notification with the session title when QGIS is in the background."""
         if not self.session.options["notifications"] or QApplication.activeWindow() is not None:
             return
-        body = " ".join(message.split())
-        body = body[:120] + ("…" if len(body) > 120 else "")
-        if sys.platform == "darwin":
-            # Qt's tray messages on macOS go through the deprecated NSUserNotificationCenter, which
-            # current macOS drops silently. osascript posts through Notification Center instead;
-            # the texts travel as arguments, so no quoting is needed.
-            QProcess.startDetached("osascript", [
-                "-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
-                "-e", "end run", "--", self.session.listed_title, body])
-            return
+        # Bounce the Dock icon (macOS) or flash the taskbar until QGIS is active again; unlike the tray
+        # message below, this needs no notification permission, and clicking it brings QGIS back.
+        QApplication.alert(self.parentWidget())
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         if self.tray is None:
@@ -363,8 +355,10 @@ class AgentDock(QDockWidget):
             self.tray.messageClicked.connect(self.on_notification_clicked)
             self.tray.activated.connect(self.on_notification_clicked)
             QApplication.instance().applicationStateChanged.connect(self.on_application_state_changed)
+        body = " ".join(message.split())
         self.tray.show()
-        self.tray.showMessage(self.session.listed_title, body, QSystemTrayIcon.MessageIcon.Information)
+        self.tray.showMessage(self.session.listed_title, body[:120] + ("…" if len(body) > 120 else ""),
+                              QSystemTrayIcon.MessageIcon.Information)
 
     def on_notification_clicked(self, *args):
         window = self.parentWidget()
