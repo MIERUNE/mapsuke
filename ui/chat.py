@@ -1,6 +1,6 @@
 """Chat presentation and local preferences; no agent or QGIS execution knowledge."""
 from ..i18n import tr
-from qgis.PyQt.QtCore import QEvent, QRectF, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from configparser import ConfigParser
 from math import ceil
 import os
@@ -108,6 +108,29 @@ class ContextRing(QWidget):
             progress.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(progress)
             painter.drawArc(circle, 90 * 16, -round(360 * 16 * self.value / 1000))
+
+
+class ElidedLabel(QLabel):
+    """A plain-text line that gives way to its container and ends in an ellipsis; QLabel does neither."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+
+    def sizeHint(self):
+        # One line of the label's own font whatever the text; QLabel's height follows the text.
+        return QSize(super().sizeHint().width(), self.fontMetrics().height())
+
+    def minimumSizeHint(self):
+        return QSize(0, self.fontMetrics().height())
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        area = self.contentsRect()
+        option = QTextOption(self.alignment())
+        option.setWrapMode(QTextOption.WrapMode.NoWrap)
+        painter.drawText(QRectF(area), self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideRight, area.width()), option)
 
 
 class GripHandle(QSplitterHandle):

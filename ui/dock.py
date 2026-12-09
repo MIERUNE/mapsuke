@@ -4,7 +4,8 @@ from pathlib import Path
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
                                 QFrame, QHBoxLayout, QMenu, QMessageBox, QLabel, QPushButton, QScrollArea,
                                 QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
-from .chat import ChatInput, ChatTranscript, ContextRing, SettingsDialog, attachable, attachment_paths
+from .chat import (ChatInput, ChatTranscript, ContextRing, ElidedLabel, SettingsDialog, attachable,
+                   attachment_paths)
 from ..core.auth import LoginProcess
 from ..core.session import AgentSession, user_text
 from .session_picker import SessionPicker
@@ -90,7 +91,7 @@ class AgentDock(QDockWidget):
         self.transcript.cancel_requested.connect(session.cancel_queued)
         layout.addWidget(self.transcript, 1)
         status_row = QHBoxLayout()
-        self.status = QLabel()
+        self.status = ElidedLabel()
         self.status.hide()
         status_row.addWidget(self.status)
         self.wait_indicator = QLabel()
@@ -138,6 +139,9 @@ class AgentDock(QDockWidget):
         self.approval_selector.currentIndexChanged.connect(self.select_approval_mode)
         controls.addWidget(self.approval_selector)
         self.model_selector = QComboBox()
+        # Room for the model names offered; sized by content, Qt measures it once, possibly while still empty.
+        self.model_selector.setMinimumContentsLength(12)
+        self.model_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.model_selector.setAccessibleName(tr("Model"))
         self.model_selector.setToolTip(tr("Model for this session. Default follows the CLI settings."))
         controls.addWidget(self.model_selector)
@@ -166,9 +170,14 @@ class AgentDock(QDockWidget):
         for button in (self.run, self.run_auto, self.run_always):
             approval_row.addWidget(button)
         self.send = self.icon_button("send", tr("Send"), 26)
-        controls.addWidget(self.send)
         self.stop = self.icon_button("stop", tr("Stop"), 26)
+        # The stop button keeps its room while hidden: QGIS widens a dock whose minimum width grows
+        # and never narrows it again. It sits before Send, so Send stays at the edge either way.
+        policy = self.stop.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.stop.setSizePolicy(policy)
         controls.addWidget(self.stop)
+        controls.addWidget(self.send)
         layout.addLayout(controls)
         self.setWidget(body)
         self.send.clicked.connect(self.submit)
@@ -195,7 +204,9 @@ class AgentDock(QDockWidget):
 
     def set_status(self, text):
         # Idle needs no label; hiding it lets the status row collapse.
-        self.status.setText(text)
+        # A Processing progress message can run to many lines; the tooltip keeps it whole.
+        self.status.setText(" ".join(text.split()))
+        self.status.setToolTip(text)
         self.status.setVisible(bool(text))
 
     def show_approval(self, visible):

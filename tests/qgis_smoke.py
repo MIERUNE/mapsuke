@@ -16,8 +16,9 @@ os.environ["CLAUDE_CONFIG_DIR"] = str(Path(cli_homes.name) / "claude")
 os.environ["CODEX_HOME"] = str(Path(cli_homes.name) / "codex")
 (Path(cli_homes.name) / "claude").mkdir()
 from qgis.core import QgsApplication, QgsProject
-from qgis.PyQt.QtCore import QSettings
-from qgis.PyQt.QtWidgets import QLabel, QMainWindow, QMessageBox, QSplitter
+from qgis.PyQt.QtCore import QRect, QSettings
+from qgis.PyQt.QtWidgets import (QLabel, QMainWindow, QMessageBox, QSplitter, QStyle,
+                                 QStyleOptionComboBox)
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +45,7 @@ QSettings().setValue("locale/overrideFlag", True)
 QSettings().setValue("locale/userLocale", "ja_JP")
 from mapsuke_test.i18n import tr
 from mapsuke_test.plugin import MapsukePlugin
+from mapsuke_test.core.models import CLAUDE_CHOICES, DEFAULT_CHOICE
 from mapsuke_test.core.session import default_effort
 
 
@@ -141,6 +143,39 @@ dock.advance_wait_indicator()
 assert dock.wait_indicator.text() != first_frame and dock.wait_timer.isActive()
 dock.show_wait_indicator(False)
 assert dock.wait_indicator.isHidden() and not dock.wait_timer.isActive()
+# A long status paints as one line, whole in the tooltip, and leaves the dock's minimum size alone.
+body = dock.widget()
+progress = "バックグラウンドでProcessingを実行中… 45% · "
+sizes = set()
+for status in ("Mapsukeが作業中…", progress + "/data/input_raster.tif " * 40,
+               progress + "\n".join(f"line {i}" for i in range(60))):
+    dock.set_busy(True)
+    dock.set_status(status)
+    dock.show_wait_indicator(True)
+    body.layout().activate()
+    sizes.add((dock.minimumSizeHint().width(), dock.minimumSizeHint().height()))
+    assert "\n" not in dock.status.text() and dock.status.toolTip() == status
+    assert not dock.status.grab().isNull()
+    dock.set_busy(False)
+assert len(sizes) == 1 and dock.status.isHidden()
+# Starting a response does not change the dock's minimum width: the stop button keeps its room.
+body.layout().activate()
+idle = dock.minimumSizeHint().width()
+dock.set_busy(True)
+body.layout().activate()
+assert dock.minimumSizeHint().width() == idle and not dock.stop.isHidden()
+dock.set_busy(False)
+assert dock.stop.isHidden()
+# The model selector cannot be squeezed, and at that width it shows every offered name in full.
+selector = dock.model_selector
+assert selector.minimumSizeHint().width() == selector.sizeHint().width()
+option = QStyleOptionComboBox()
+selector.initStyleOption(option)
+option.rect = QRect(0, 0, selector.minimumSizeHint().width(), selector.sizeHint().height())
+field = selector.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                        QStyle.SubControl.SC_ComboBoxEditField, selector)
+assert all(selector.fontMetrics().horizontalAdvance(label) <= field.width()
+           for label, model in CLAUDE_CHOICES + (DEFAULT_CHOICE,))
 # The new-session menu selects the provider. An untouched session can be reused.
 empty_session = dock.session.session_id
 empty_runtime = dock.session.runtime
