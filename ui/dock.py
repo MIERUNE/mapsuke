@@ -1,7 +1,7 @@
 from ..i18n import tr
 from qgis.PyQt.QtCore import Qt, QSize, QTimer, pyqtSignal
 from pathlib import Path
-from qgis.PyQt.QtWidgets import (QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QFileDialog,
                                 QFrame, QHBoxLayout, QMenu, QMessageBox, QLabel, QPushButton, QScrollArea,
                                 QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget)
 from .chat import (ChatInput, ChatTranscript, ContextRing, ElidedLabel, SettingsDialog, attachable,
@@ -172,14 +172,12 @@ class AgentDock(QDockWidget):
         self.send = self.icon_button("send", tr("Send"), 26)
         self.stop = self.icon_button("stop", tr("Stop"), 26)
         # The stop button keeps its room while hidden: QGIS widens a dock whose minimum width grows
-        # and never narrows it again.
+        # and never narrows it again. It sits before Send, so Send stays at the edge either way.
         policy = self.stop.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
         self.stop.setSizePolicy(policy)
-        self.send_row = QHBoxLayout()
-        self.send_row.addWidget(self.send)
-        self.send_row.addWidget(self.stop)
-        controls.addLayout(self.send_row)
+        controls.addWidget(self.stop)
+        controls.addWidget(self.send)
         layout.addLayout(controls)
         self.setWidget(body)
         self.send.clicked.connect(self.submit)
@@ -423,8 +421,6 @@ class AgentDock(QDockWidget):
         self.all_sessions_button.setEnabled(not busy)
         self.stop.setEnabled(busy)
         self.stop.setVisible(busy)
-        # Idle leaves the stop button's room on the far side, so Send stays at the edge.
-        self.send_row.setDirection(QBoxLayout.Direction.LeftToRight if busy else QBoxLayout.Direction.RightToLeft)
         self.show_approval(busy and session.pending_code is not None)
         if not busy:
             self.set_status("")
