@@ -793,7 +793,7 @@ class SettingsDialog(QDialog):
             general_layout.addStretch()
         general_page = QWidget()
         general_layout = QVBoxLayout(general_page)
-        self.notifications = QCheckBox(tr("Notify when the agent finishes or needs your input while QGIS is in the background"))
+        self.notifications = QCheckBox(tr("Alert when the agent finishes or needs your input while QGIS is in the background"))
         self.notifications.setChecked(options.get("notifications", True))
         general_layout.addWidget(self.notifications)
         prompt_title = QLabel(tr("Custom prompt"))
