@@ -320,6 +320,14 @@ JA = {
     "Skill": "スキル",
     "Skill: cartography": "スキル: 地図デザイン",
     "Skill: export results": "スキル: 結果のエクスポート",
+    "The model declined this request.": "モデルがこのリクエストを断りました。",
+    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS の認証情報が見つかりません。AWS_BEARER_TOKEN_BEDROCK か AWS アクセスキーを設定してください。SSO などの AWS プロファイルを使う場合は、QGIS の Python に boto3 をインストールしてください。",
+    "No AWS Region is set. Set AWS_REGION or a region in ~/.aws/config.": "AWS リージョンが設定されていません。AWS_REGION か ~/.aws/config の region を設定してください。",
+    "Invalid Bedrock event stream": "Bedrock のイベントストリームが不正です",
+    "The model declined: ": "モデルが応答を断りました: ",
+    "Could not read AWS credentials: ": "AWS の認証情報を読み込めませんでした: ",
+    "The response ended early: ": "応答が途中で終了しました: ",
+    "Choose a model. API calls have no default model.": "モデルを選択してください。API 呼び出しにはデフォルトのモデルがありません。",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -662,6 +670,14 @@ TR = {
     "Skill": "Beceri",
     "Skill: cartography": "Beceri: kartografya",
     "Skill: export results": "Beceri: sonuçları dışa aktarma",
+    "The model declined this request.": "Model bu isteği reddetti.",
+    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS kimlik bilgileri bulunamadı. AWS_BEARER_TOKEN_BEDROCK veya AWS erişim anahtarlarını ayarlayın; SSO ve diğer AWS profilleri için QGIS'in Python'una boto3 yükleyin.",
+    "No AWS Region is set. Set AWS_REGION or a region in ~/.aws/config.": "AWS Bölgesi ayarlanmamış. AWS_REGION'ı veya ~/.aws/config içinde bir region ayarlayın.",
+    "Invalid Bedrock event stream": "Geçersiz Bedrock olay akışı",
+    "The model declined: ": "Model reddetti: ",
+    "Could not read AWS credentials: ": "AWS kimlik bilgileri okunamadı: ",
+    "The response ended early: ": "Yanıt erken sona erdi: ",
+    "Choose a model. API calls have no default model.": "Bir model seçin. API çağrılarının varsayılan modeli yoktur.",
 }
 
 TR[PROCESSING_HELP] = "".join((

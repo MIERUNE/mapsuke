@@ -27,21 +27,15 @@ def default_codex_executable():
                             os.path.expandvars(r"%LOCALAPPDATA%\Programs\OpenAI\Codex\bin"))
 
 
-def cli_environment(provider=None, api_key="", endpoint="default"):
+def cli_environment():
     env = QProcessEnvironment.systemEnvironment()
-    # Only the key chosen in Mapsuke's settings is used, never one inherited from the shell.
+    # The CLIs run only for subscriptions (API keys and Bedrock go through core.api), so no
+    # key or service inherited from the shell may take over their own sign-in.
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "CLAUDECODE", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
                 "CLAUDE_CODE_USE_FOUNDRY", "PYTHONHOME", "PYTHONPATH",
-                "OPENAI_API_KEY", "CODEX_API_KEY"):
+                "OPENAI_API_KEY", "CODEX_API_KEY", "AWS_BEARER_TOKEN_BEDROCK"):
         env.remove(key)
-    if endpoint != "bedrock" and not endpoint.startswith("amazon-bedrock"):
-        env.remove("AWS_BEARER_TOKEN_BEDROCK")
-    if api_key:
-        from .credentials import API_KEY_ENV
-        env.insert(API_KEY_ENV[provider], api_key)
-    if provider == "claude" and endpoint == "bedrock":
-        env.insert("CLAUDE_CODE_USE_BEDROCK", "1")
     return env
 
 
@@ -79,16 +73,14 @@ class AgentProcess(QObject):
 
     def request(self, executable, prompt, model="", session_id=None, resume=False,
                 enable_skills=False, enable_connectors=False, provider="claude", codex_capabilities=None,
-                effort="", fast_mode=False, custom_prompt="", images=(), api_key="",
-                endpoint="default", claude_skills=None, claude_connectors=None, web_search=False):
+                effort="", fast_mode=False, custom_prompt="", images=(),
+                claude_skills=None, claude_connectors=None, web_search=False):
         if self.process is not None:
             raise RuntimeError(tr("Already waiting for a response"))
         from .capabilities import codex_capability_args
         capability_args = codex_capability_args(codex_capabilities or {}) if provider == "codex" else []
         system_prompt = build_system_prompt(provider, custom_prompt)
         self.provider = provider
-        self.uses_api_key = bool(api_key)
-        self.external_auth = endpoint != "default"
         self.requested_model = model.strip()
         self.label = "Codex" if provider == "codex" else "Claude"
         self.expected_session = session_id if resume or provider == "claude" else None
@@ -99,7 +91,7 @@ class AgentProcess(QObject):
         process = QProcess(self)
         self.process = process
         process.setWorkingDirectory(str(self.workdir))
-        process.setProcessEnvironment(cli_environment(provider, api_key, endpoint))
+        process.setProcessEnvironment(cli_environment())
         process.readyReadStandardOutput.connect(self._read_stdout)
         process.readyReadStandardError.connect(self._read_stderr)
         process.errorOccurred.connect(self._error)
@@ -117,11 +109,8 @@ class AgentProcess(QObject):
                      "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
                      "-c", 'web_search="live"' if web_search else 'web_search="disabled"',
                      "-c", 'model_reasoning_summary="auto"',
-                     "-c", "developer_instructions=" + json.dumps(system_prompt)]
-            if endpoint == "default":
-                args += ["-c", 'forced_login_method="api"' if api_key else 'forced_login_method="chatgpt"']
-            else:
-                args += ["-c", "model_provider=" + json.dumps(endpoint)]
+                     "-c", "developer_instructions=" + json.dumps(system_prompt),
+                     "-c", 'forced_login_method="chatgpt"']
             args += ["-c", 'service_tier="fast"' if fast_mode else 'service_tier="default"']
             if fast_mode:
                 args += ["-c", "features.fast_mode=true"]
@@ -228,13 +217,6 @@ class AgentProcess(QObject):
                 pass
             if ((self.provider == "claude" and self.stream.error == "authentication_failed") or
                     is_login_error(self.provider, detail)):
-                if self.external_auth and not self.uses_api_key:
-                    self.failed.emit(self.label + tr(" could not authenticate with the configured model service: ") + detail)
-                    return
-                if self.uses_api_key:
-                    # Browser sign-in would not fix a rejected key.
-                    self.failed.emit(self.label + tr(" rejected the API key. Check it in Mapsuke settings: ") + detail)
-                    return
                 self.login_required.emit(detail)
                 return
             self.failed.emit(detail or self.label + tr(" exited unexpectedly"))

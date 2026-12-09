@@ -58,8 +58,15 @@ class SessionStore:
         if payload.get('provider', 'claude') not in ('claude', 'codex'):
             raise ValueError(tr('Unsupported agent'))
         service = payload.get('model_service', {'endpoint': 'default'})
-        if not isinstance(service, dict) or not isinstance(service.get('endpoint'), str):
+        if (not isinstance(service, dict) or not isinstance(service.get('endpoint'), str) or
+                not isinstance(service.get('api', False), bool)):
             raise ValueError(tr('Invalid session settings format'))
+        transcript = payload.get('api_messages', [])
+        if not isinstance(transcript, list) or any(
+                not isinstance(turn, dict) or turn.get('role') not in ('user', 'assistant') or
+                not isinstance(turn.get('text'), str) or
+                not all(isinstance(path, str) for path in turn.get('images', [])) for turn in transcript):
+            raise ValueError(tr('Invalid session resume state'))
         if not isinstance(payload.get('agent_started', False), bool):
             raise ValueError(tr('Invalid session resume state'))
         if payload.get('native_session_id') is not None and not isinstance(payload['native_session_id'], str):
