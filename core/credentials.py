@@ -1,9 +1,6 @@
 """API keys live encrypted in the QGIS authentication database, never in QSettings."""
 from qgis.core import QgsApplication
 
-# The variables each CLI reads for API-key billing; codex exec accepts CODEX_API_KEY.
-API_KEY_ENV = {"claude": "ANTHROPIC_API_KEY", "codex": "CODEX_API_KEY"}
-
 
 def _key(provider):
     return "mapsuke/" + provider + "_api_key"

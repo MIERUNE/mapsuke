@@ -9,6 +9,8 @@ from pathlib import Path
 from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
+from .api import ApiAgent
+from .api_protocol import uses_api
 from .credentials import api_key
 from .protocol import build_prompt
 from .environment import environment
@@ -78,14 +80,21 @@ class AgentSession(QObject):
         super().__init__(parent)
         self.runtime = QgisRuntime(iface)
         session_path = Path(session_path or default_session_path())
-        self.agent = AgentProcess(self, workdir=session_path.parent / "claude-workspace")
-        self.agent.session_opened.connect(self.on_session_opened)
-        self.agent.completed.connect(self.on_response)
-        self.agent.usage_updated.connect(self.on_usage_updated)
-        self.agent.failed.connect(self.on_failure)
-        self.agent.invalid_response.connect(self.on_invalid_response)
-        self.agent.progress.connect(self.on_progress)
-        self.agent.login_required.connect(self.on_login_required)
+        # API keys and Bedrock call the API directly; subscriptions run the CLI. self.agent is
+        # whichever handled the latest request, so stopping reaches the one in flight.
+        self.cli = AgentProcess(self, workdir=session_path.parent / "claude-workspace")
+        self.api = ApiAgent(self)
+        for agent in (self.cli, self.api):
+            agent.session_opened.connect(self.on_session_opened)
+            agent.completed.connect(self.on_response)
+            agent.usage_updated.connect(self.on_usage_updated)
+            agent.failed.connect(self.on_failure)
+            agent.invalid_response.connect(self.on_invalid_response)
+            agent.progress.connect(self.on_progress)
+            agent.login_required.connect(self.on_login_required)
+        self.agent = self.cli
+        # The API conversation, kept as the CLI keeps its session; see api_protocol.
+        self.api_messages = []
         settings = QSettings()
         self.options = {"executable": settings.value("mapsuke/executable", default_executable()),
                         "approval_mode": settings.value("mapsuke/approval_mode", "ask")}
@@ -232,15 +241,18 @@ class AgentSession(QObject):
         next_options = {**self.options, **values}
         changed_routes = {provider for provider in ("claude", "codex")
                           if self.options[provider + "_endpoint"] != next_options[provider + "_endpoint"]}
+        changed_backend = uses_api(self.options, active_provider) != uses_api(next_options, active_provider)
         self.options.update(values)
         settings = QSettings()
         for provider in changed_routes:
             settings.setValue("mapsuke/" + ("codex_model" if provider == "codex" else "model"), "")
-        if active_provider in changed_routes:
-            # Native CLI sessions cannot be resumed against a different model service.
+        if active_provider in changed_routes or changed_backend:
+            # Native CLI sessions cannot be resumed against a different model service, or by
+            # the API; the next request sends the whole history instead.
             self.agent_started = False
             self.native_session_id = str(uuid4()) if active_provider == "claude" else None
             self.sent_history = 0
+        if active_provider in changed_routes:
             self.options["model"] = ""
         for key, value in values.items():
             if key not in ("claude_skills", "claude_connectors", "enable_skills", "enable_connectors"):
@@ -261,14 +273,15 @@ class AgentSession(QObject):
         if not (message or attachments):
             return False
         executable_key = "codex_executable" if self.options["provider"] == "codex" else "executable"
-        if not self.options[executable_key]:
-            self.log(tr("Error"), self.agent_label + tr(" executable path is required"))
-            return False
-        issue = unavailable_reason(self.options["provider"], self.options[executable_key],
-                                   self.options["model"])
-        if issue:
-            self.log(tr("Error"), issue + tr(". Choose another model or update the CLI."))
-            return False
+        if not uses_api(self.options, self.options["provider"]):
+            if not self.options[executable_key]:
+                self.log(tr("Error"), self.agent_label + tr(" executable path is required"))
+                return False
+            issue = unavailable_reason(self.options["provider"], self.options[executable_key],
+                                       self.options["model"])
+            if issue:
+                self.log(tr("Error"), issue + tr(". Choose another model or update the CLI."))
+                return False
         entry = {"role": "user", "content": message}
         if attachments:
             entry["attachments"] = attachments
@@ -367,13 +380,27 @@ class AgentSession(QObject):
             self.request_history_end = len(self.history)
             if len(prompt.encode("utf-8")) > 500000:
                 raise ValueError(tr("Conversation limit reached. Start a new session."))
-            executable_key = "codex_executable" if self.options["provider"] == "codex" else "executable"
+            provider = self.options["provider"]
+            executable_key = "codex_executable" if provider == "codex" else "executable"
             key = ""
-            endpoint = self.options[self.options["provider"] + "_endpoint"]
-            if endpoint == "default" and self.options[self.options["provider"] + "_auth"] == "api_key":
-                key = api_key(self.options["provider"])
+            endpoint = self.options[provider + "_endpoint"]
+            if endpoint == "default" and self.options[provider + "_auth"] == "api_key":
+                key = api_key(provider)
                 if not key:
                     raise ValueError(tr("No API key is available. Enter one in Mapsuke settings or switch to subscription sign-in."))
+            effort = self.options["effort"] if self.effort_available() else ""
+            fast_mode = self.options["fast_mode"] and self.fast_mode_available()
+            if uses_api(self.options, provider):
+                if not self.agent_started:
+                    self.api_messages = []
+                self.agent = self.api
+                # Bedrock offers no hosted web search to either provider.
+                self.api.request(self.api_messages, prompt, images, provider, endpoint, self.api_model(),
+                                 api_key=key, effort=effort, fast_mode=fast_mode,
+                                 web_search=self.options[provider + "_web_search"] and endpoint == "default",
+                                 custom_prompt=self.options["custom_prompt"])
+                return
+            self.agent = self.cli
             self.agent.request(self.options[executable_key], prompt, self.options["model"],
                                self.native_session_id or self.session_id, resume=self.agent_started,
                                provider=self.options["provider"],
@@ -383,12 +410,22 @@ class AgentSession(QObject):
                                web_search=self.options[self.options["provider"] + "_web_search"],
                                enable_connectors=self.options["enable_connectors"],
                                codex_capabilities=self.options["codex_capabilities"],
-                               effort=self.options["effort"] if self.effort_available() else "",
-                               fast_mode=self.options["fast_mode"] and self.fast_mode_available(),
-                               custom_prompt=self.options["custom_prompt"], images=images, api_key=key,
-                               endpoint=endpoint)
+                               effort=effort, fast_mode=fast_mode,
+                               custom_prompt=self.options["custom_prompt"], images=images)
         except Exception as exc:
             self.on_failure(str(exc))
+
+    def api_model(self):
+        """The model for an API call, which has no CLI default to fall back on."""
+        provider = self.options["provider"]
+        if self.options[provider + "_endpoint"] != "default":
+            model = self.options["model"] or self.options[provider + "_custom_model"]
+        else:
+            # Claude's table and Codex's catalog list the newest model first.
+            model = self.options["model"] or next(iter(self.known_models()), "")
+        if not model:
+            raise ValueError(tr("Choose a model. API calls have no default model."))
+        return model
 
     def on_session_opened(self, session_id):
         # An init event means the CLI owns this session, including interrupted turns.
@@ -589,7 +626,9 @@ class AgentSession(QObject):
                    "draft": self.draft, "interrupted": self.running,
                    "agent_started": self.agent_started, "sent_history": self.sent_history,
                    "provider": self.options["provider"], "native_session_id": self.native_session_id,
-                   "model_service": {"endpoint": self.options[self.options["provider"] + "_endpoint"]},
+                   "model_service": {"endpoint": self.options[self.options["provider"] + "_endpoint"],
+                                     "api": uses_api(self.options, self.options["provider"])},
+                   "api_messages": self.api_messages,
                    "context_usage": self.context_usage,
                    "codex_capabilities": self.options["codex_capabilities"],
                    "claude_skills": self.options["claude_skills"],
@@ -626,11 +665,14 @@ class AgentSession(QObject):
         self.agent_started = payload.get("agent_started", False)
         self.native_session_id = payload.get("native_session_id")
         self.options["model"] = payload.get("model", "")
-        saved_endpoint = payload.get("model_service", {}).get("endpoint", "default")
-        if saved_endpoint != self.options[self.options["provider"] + "_endpoint"]:
+        self.api_messages = payload.get("api_messages", [])
+        service = payload.get("model_service", {})
+        moved = service.get("endpoint", "default") != self.options[self.options["provider"] + "_endpoint"]
+        if moved or service.get("api", False) != uses_api(self.options, self.options["provider"]):
             self.agent_started = False
             self.native_session_id = str(uuid4()) if self.options["provider"] == "claude" else None
             self.sent_history = 0
+        if moved:
             self.options["model"] = ""
         self.options["effort"] = payload.get("effort") or default_effort(self.options["provider"], self.options["model"])
         self.options["fast_mode"] = payload.get("fast_mode", False)
@@ -712,6 +754,7 @@ class AgentSession(QObject):
         self.agent_started = False
         self.native_session_id = None
         self.sent_history = 0
+        self.api_messages = []
         self.session_id = None
         self.session_title = ""
         self.context_usage = None
@@ -739,5 +782,6 @@ class AgentSession(QObject):
         if self.running:
             self.cancel()
         self.save()
-        self.agent.close()
+        self.cli.close()
+        self.api.close()
         self.store.close()
