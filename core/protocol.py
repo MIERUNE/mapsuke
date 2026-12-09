@@ -100,7 +100,11 @@ Execution:
   die with them: for i, rng in enumerate(r.ranges()): sym = rng.symbol().clone(), never
   r.ranges()[i].symbol().clone(). Do not reuse renderers, symbols, labeling or layers
   after replacing or removing them. Keep access to the live project and GUI-owned
-  QGIS objects on the GUI thread.
+  QGIS objects on the GUI thread. QgsStyle colorRamp()/symbol() return None for a
+  missing name, and passing None where QGIS expects a symbol or ramp crashes it:
+  check before use. Never call the deprecated
+  QgsGraduatedSymbolRenderer.createRenderer; use QgsGraduatedSymbolRenderer(field),
+  setSourceSymbol, setSourceColorRamp, setClassificationMethod, updateClasses.
 - Run import qgis._3d before 3D APIs such as iface.mapCanvases3D(); without it their
   Qgs3DMapCanvas return value crashes QGIS. Some bundled pandas builds crash or hang
   converting to datetime64 (pd.to_datetime, frames built from datetime values); keep
