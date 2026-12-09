@@ -424,7 +424,7 @@ class Skill(AgentAlgorithm):
 
 
 class CartographySkill(Skill):
-    DESCRIPTION = ("Map design skill: how to make, style, label and improve maps on the canvas, in print layouts and in reports.")
+    DESCRIPTION = ("Map design skill. Use when asked to make, style, label or improve a map on the canvas, in a print layout or in a report.")
     TEXT = """# Designing maps
 
 Make each map answer one clear question for its audience. Decide what the reader must compare or find, then choose the projection, extent, symbology, and map elements to serve that, keeping everything else visually quiet.
@@ -487,7 +487,7 @@ Choose the display projection from what the map must let readers compare, not fr
 
 
 class ExportResultsSkill(Skill):
-    DESCRIPTION = ("Export skill: how to create HTML pages, PDFs and reports from maps, tables, charts and analysis results.")
+    DESCRIPTION = ("Export skill. Use when asked to create or export an HTML page, PDF or report from maps, tables, charts or analysis results.")
     TEXT = """# Exporting results
 
 Produce the requested artifact from the current QGIS project or specified data. Scale the content to the request: a map export may need only the map, legend, and sources; a report may also need findings, tables, methods, and limitations.
