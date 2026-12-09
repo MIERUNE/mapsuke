@@ -408,6 +408,16 @@ print(json.dumps({"subtype":"success", "structured_output":{"message":"Done", "t
     assert "Not logged in" not in dock.transcript.toPlainText()
     assert dock.transcript.login_card is not None and not dock.transcript.login_card.login.isHidden()
     assert dock.session.history[-1]["content"] == "Interaction stopped: Not logged in"
+    # The CLI's cause tag shows the login card even when its wording is new to Mapsuke.
+    fake.write_text('#!/usr/bin/env python3\nimport json, sys\n'
+                    'print(json.dumps({"type":"assistant","error":"authentication_failed","message":{"content":[]}}))\n'
+                    'print(json.dumps({"type":"result","subtype":"success","is_error":True,"result":"Session gone"}))\n'
+                    'sys.exit(1)\n')
+    dock.session.new_chat()
+    dock.input.setPlainText("Expired login")
+    dock.submit()
+    wait_until(lambda: not dock.session.running)
+    assert dock.transcript.login_card is not None and not dock.transcript.login_card.login.isHidden()
     # Login runs the CLI's own browser flow, accepts a pasted code, then resends the stopped message.
     marker = Path(directory) / "logged-in"
     fake.write_text('''#!/usr/bin/env python3
@@ -852,6 +862,10 @@ editor.inputMethodEvent(QInputMethodEvent("変換中", []))
 QTest.keyClick(editor, Qt.Key.Key_Return)
 assert len(submissions) == 1
 editor.inputMethodEvent(QInputMethodEvent())
+# The IME candidate window is placed from this rectangle, so it must include the frame and padding.
+assert dock.input.viewport().pos() != QPoint(0, 0)
+for query in (Qt.InputMethodQuery.ImCursorRectangle, Qt.InputMethodQuery.ImAnchorRectangle):
+    assert dock.input.inputMethodQuery(query).toRect() == dock.input.cursorRect().translated(dock.input.viewport().pos())
 dialog = SettingsDialog(dock.session.options)
 dialog.executable.setText("/tmp/cancelled")
 assert dialog.custom_prompt.minimumHeight() == 96 and isinstance(dialog.custom_prompt.parentWidget(), QSplitter)
@@ -950,6 +964,19 @@ with tempfile.TemporaryDirectory() as directory, patch('mapsuke_test.ui.capabili
         caps.connector_refresh.click()
         wait_until(lambda: caps.process is None)
         assert caps.connector_status.text() == tr(expected)
+    dialog.reject()
+
+# A connector Claude will not load shows why, not a checkbox that would do nothing.
+from qgis.PyQt.QtWidgets import QCheckBox
+with patch('mapsuke_test.ui.capability_tabs.read_inventory', side_effect=lambda: {'skills': [], 'warnings': [], 'connectors': [
+        {'name': 'plugin:p:off', 'transport': 'stdio', 'status': tr('Not checked'), 'path': '',
+         'source': 'p@m · user · ' + tr('Disabled in settings')},
+        {'name': 'mine', 'transport': 'http', 'status': tr('Not checked'), 'path': '', 'source': tr('Personal')}]}):
+    dialog = SettingsDialog({"executable": "/missing/claude"})
+    table = dialog.capabilities.connector_table
+    assert table.cellWidget(0, 4) is None and table.item(0, 4).text() == tr('Disabled in Claude')
+    assert isinstance(table.cellWidget(1, 4), QCheckBox) and table.item(1, 4) is None
+    assert set(dialog.capabilities.connector_choices) == {'mine'}
     dialog.reject()
 
 # Settings navigation is independent of the conversation, and edits remain staged until OK.
