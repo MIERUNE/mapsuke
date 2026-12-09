@@ -393,17 +393,17 @@ class AddTool(AgentAlgorithm):
         return {"ALGORITHM_ID": algorithm_id, "FILE": str(path)}
 
 
-class Guide(AgentAlgorithm):
-    """Working knowledge the agent reads on demand: one tool per guide.
+class Skill(AgentAlgorithm):
+    """Working knowledge the agent reads on demand: one tool per skill.
 
-    Subclasses set DESCRIPTION, which the catalog shows, and TEXT, returned in GUIDE.
+    Subclasses set DESCRIPTION, which the catalog shows, and TEXT, returned in SKILL.
     """
 
     def group(self):
-        return tr("Guides")
+        return tr("Skills")
 
     def groupId(self):
-        return "guides"
+        return "skills"
 
     def createInstance(self):
         return type(self)()
@@ -417,14 +417,14 @@ class Guide(AgentAlgorithm):
         return self.DESCRIPTION
 
     def initAlgorithm(self, config=None):
-        self.addOutput(QgsProcessingOutputString("GUIDE", tr("Guide")))
+        self.addOutput(QgsProcessingOutputString("SKILL", tr("Skill")))
 
     def processAlgorithm(self, parameters, context, feedback):
-        return {"GUIDE": self.TEXT}
+        return {"SKILL": self.TEXT}
 
 
-class CartographyGuide(Guide):
-    DESCRIPTION = ("Map design guide. Read GUIDE before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.")
+class CartographySkill(Skill):
+    DESCRIPTION = ("Map design skill. Read SKILL before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.")
     TEXT = """# Designing maps
 
 Make each map answer one clear question for its audience. Decide what the reader must compare or find, then choose the projection, extent, symbology, and map elements to serve that, keeping everything else visually quiet.
@@ -480,14 +480,14 @@ Choose the display projection from what the map must let readers compare, not fr
 """
 
     def name(self):
-        return "guide_cartography"
+        return "skill_cartography"
 
     def displayName(self):
-        return tr("Guide: cartography")
+        return tr("Skill: cartography")
 
 
-class ExportResultsGuide(Guide):
-    DESCRIPTION = ("Export guide. Read GUIDE before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.")
+class ExportResultsSkill(Skill):
+    DESCRIPTION = ("Export skill. Read SKILL before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.")
     TEXT = """# Exporting results
 
 Produce the requested artifact from the current QGIS project or specified data. Scale the content to the request: a map export may need only the map, legend, and sources; a report may also need findings, tables, methods, and limitations.
@@ -533,10 +533,10 @@ For a new layout, decide paper size, orientation, margins, and the regions for m
 """
 
     def name(self):
-        return "guide_export_results"
+        return "skill_export_results"
 
     def displayName(self):
-        return tr("Guide: export results")
+        return tr("Skill: export results")
 
 
 class AgentProcessingProvider(QgsProcessingProvider):
@@ -559,5 +559,5 @@ class AgentProcessingProvider(QgsProcessingProvider):
         self.addAlgorithm(DownloadFile())
         self.addAlgorithm(ProjectState())
         self.addAlgorithm(ViewImage())
-        self.addAlgorithm(CartographyGuide())
-        self.addAlgorithm(ExportResultsGuide())
+        self.addAlgorithm(CartographySkill())
+        self.addAlgorithm(ExportResultsSkill())

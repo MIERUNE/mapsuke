@@ -318,10 +318,9 @@ JA = {
     "Response requires message and action": "応答にはmessageとactionが必要です",
     "action.kind must be run, ask, or finish": "action.kindはrun、ask、finishのいずれかである必要があります",
     "Rendering preview": "プレビューを描画中",
-    "Guides": "ガイド",
-    "Guide": "ガイド",
-    "Guide: cartography": "ガイド: 地図デザイン",
-    "Guide: export results": "ガイド: 結果のエクスポート",
+    "Skill": "スキル",
+    "Skill: cartography": "スキル: 地図デザイン",
+    "Skill: export results": "スキル: 結果のエクスポート",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -662,10 +661,9 @@ TR = {
     "Response requires message and action": "Yanıt, message ve action alanlarını gerektirir",
     "action.kind must be run, ask, or finish": "action.kind run, ask veya finish olmalıdır",
     "Rendering preview": "Önizleme oluşturuluyor",
-    "Guides": "Kılavuzlar",
-    "Guide": "Kılavuz",
-    "Guide: cartography": "Kılavuz: kartografya",
-    "Guide: export results": "Kılavuz: sonuçları dışa aktarma",
+    "Skill": "Beceri",
+    "Skill: cartography": "Beceri: kartografya",
+    "Skill: export results": "Beceri: sonuçları dışa aktarma",
 }
 
 TR[PROCESSING_HELP] = "".join((

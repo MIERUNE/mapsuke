@@ -14,7 +14,7 @@ Mapsuke running in QGIS. Map data © [OpenStreetMap contributors](https://www.op
 - **Your own agent:** Use your Claude Code or Codex CLI login, or an API key.
 - **Python in QGIS:** The agent runs Python with QGIS and Processing tools. This code has the same file and network permissions as QGIS; review it before running it.
 - **Processing tools as skills:** The agent discovers the Processing tools available in QGIS and uses them like skills.
-- **Built-in guides:** Map design and export know-how ships as `mapsuke:guide_*` Processing tools the agent reads when a task calls for it. Nothing is copied into your CLI's skills folder.
+- **Built-in skills:** Map design and export know-how ships as `mapsuke:skill_*` Processing tools the agent reads when a task calls for it. Nothing is copied into your CLI's skills folder.
 - **Reusable workflows:** Save routine operations as Processing scripts.
 
 ## Usage
