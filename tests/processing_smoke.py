@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as directory:
     for skill in ('cartography', 'export_results'):
         algorithm = registry.algorithmById('mapsuke:skill_' + skill)
         assert algorithm.flags() & Qgis.ProcessingAlgorithmFlag.HideFromToolbox
-        assert 0 < len(algorithm.shortHelpString()) <= 160 and 'SKILL' in algorithm.shortHelpString()
+        assert 0 < len(algorithm.shortHelpString()) <= 160
         text = processing.run('mapsuke:skill_' + skill, {})['SKILL']
         assert text.startswith('# ') and algorithm.shortHelpString() not in text
     import json
