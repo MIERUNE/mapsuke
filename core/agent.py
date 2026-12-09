@@ -48,7 +48,7 @@ def cli_environment(provider=None, api_key="", endpoint="default"):
 # Messages the CLIs print when the subscription login is missing or expired.
 LOGIN_ERRORS = {
     "claude": ("not logged in", "please run /login", "oauth token has expired",
-               "invalid api key", "authentication_error"),
+               "invalid api key", "authentication_error", "failed to authenticate"),
     "codex": ("not logged in", "401 unauthorized", "please log in", "codex login"),
 }
 
@@ -226,7 +226,8 @@ class AgentProcess(QObject):
                     detail = envelope["result"]
             except (ValueError, UnicodeError):
                 pass
-            if is_login_error(self.provider, detail):
+            if ((self.provider == "claude" and self.stream.error == "authentication_failed") or
+                    is_login_error(self.provider, detail)):
                 if self.external_auth and not self.uses_api_key:
                     self.failed.emit(self.label + tr(" could not authenticate with the configured model service: ") + detail)
                     return

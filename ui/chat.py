@@ -1,6 +1,6 @@
 """Chat presentation and local preferences; no agent or QGIS execution knowledge."""
 from ..i18n import tr
-from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt, QT_VERSION, QTimer, QUrl, pyqtSignal
 from configparser import ConfigParser
 from math import ceil
 import os
@@ -70,6 +70,14 @@ class ChatInput(QPlainTextEdit):
     def inputMethodEvent(self, event):
         self.composing = bool(event.preeditString())
         super().inputMethodEvent(event)
+
+    # Qt 5 leaves out the frame and padding around the viewport, so the IME candidate window covers the text.
+    def inputMethodQuery(self, query):
+        value = super().inputMethodQuery(query)
+        if QT_VERSION < 0x060000 and query in (Qt.InputMethodQuery.ImCursorRectangle,
+                                               Qt.InputMethodQuery.ImAnchorRectangle):
+            value = value.translated(self.viewport().pos())
+        return value
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:

@@ -92,11 +92,6 @@ class CapabilityTabs:
                 item = QTableWidgetItem(label)
                 item.setToolTip(label + "\n" + row["path"])
                 table.setItem(index, column, item)
-            source = row["source"]
-            state = (tr("Disabled in Claude") if source.endswith(" · " + tr("Disabled in settings")) else
-                     tr("Outside this scope") if " · project · " in source or " · local · " in source else
-                     tr("Allowed to load"))
-            table.setItem(index, len(keys), QTableWidgetItem(state))
         table.resizeColumnsToContents()
         for column in range(table.columnCount()):
             table.setColumnWidth(column, min(table.columnWidth(column), 200))
@@ -165,10 +160,18 @@ class CapabilityTabs:
             if row["name"] not in self.seen_connectors and not self.options.get("enable_connectors", True):
                 selected[row["name"]] = False
             self.seen_connectors.add(row["name"])
+            # The chat setting can only deny a server, so a checkbox would do nothing here.
+            source = row["source"]
+            blocked = (tr("Disabled in Claude") if source.endswith(" · " + tr("Disabled in settings")) else
+                       tr("Outside this scope") if " · project · " in source or " · local · " in source else None)
+            if blocked:
+                self.connector_table.setItem(index, 4, QTableWidgetItem(blocked))
+                continue
             choice = QCheckBox(tr("Enable"))
             choice.setChecked(selected.get(row["name"], True))
             self.connector_table.setCellWidget(index, 4, choice)
             self.connector_choices[row["name"]] = choice
+        self.connector_table.resizeColumnToContents(4)
 
     def check_connections(self):
         if self.process is not None:

@@ -277,6 +277,7 @@ class StreamResponse:
         self.blocks = {}
         self.preview = {"message": "", "code": ""}
         self.context_usage = None
+        self.error = None
 
     def feed(self, chunk, final=False):
         self.buffer.extend(chunk)
@@ -298,6 +299,9 @@ class StreamResponse:
                 self.result = event
             elif kind == "stream_event":
                 self._event(event.get("event", {}))
+            elif kind == "assistant" and isinstance(event.get("error"), str):
+                # The CLI tags failed turns by cause, whatever the wording of its message.
+                self.error = event["error"]
         return dict(self.preview)
 
     def _event(self, event):

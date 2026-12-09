@@ -218,6 +218,16 @@ class StreamTests(unittest.TestCase):
         parser.feed(json.dumps(result).encode(), final=True)
         self.assertEqual(parser.result, result)
 
+    def test_claude_turn_error_is_kept_whatever_its_message_says(self):
+        from mapsuke.core.protocol import StreamResponse
+        stream = StreamResponse()
+        for event in ({"type": "assistant", "error": "authentication_failed",
+                       "message": {"content": [{"type": "text", "text": "Session gone"}]}},
+                      {"type": "result", "subtype": "success", "is_error": True, "result": "Session gone"}):
+            stream.feed((json.dumps(event) + "\n").encode())
+        self.assertEqual(stream.error, "authentication_failed")
+        self.assertIsNone(StreamResponse().error)
+
     def test_structured_restatement_of_text_reply_streams_once(self):
         from mapsuke.core.protocol import StreamResponse
         parser = StreamResponse()
