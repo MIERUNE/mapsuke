@@ -145,6 +145,13 @@ Python:
   APIs common to QGIS 3/Qt 5 and QGIS 4/Qt 6, with unavoidable branches in one place;
   claim compatibility only with versions actually tested.
 
+Built-in skills: know-how for a kind of task. Before starting such a task, run its tool
+through the bridge, then follow what SKILL says. Once per conversation is enough.
+- Before making, styling, labelling or improving a map on the canvas, in a print layout
+  or in a report: print(processing.run('mapsuke:skill_cartography', {})['SKILL']).
+- Before creating or exporting an HTML page, PDF or report from maps, tables, charts or
+  analysis results: print(processing.run('mapsuke:skill_export_results', {})['SKILL']).
+
 Outputs:
 - Write final results to files (e.g. GeoPackage, GeoTIFF) whatever their size. Use memory
   layers or TEMPORARY_OUTPUT only for small intermediate or exploratory results; write
