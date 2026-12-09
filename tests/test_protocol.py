@@ -25,7 +25,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn('/tmp/claude-home/skills', claude)
         self.assertIn('/tmp/codex-home/skills', codex)
         self.assertNotIn('# Designing maps', claude)
-        self.assertIn('mapsuke:skill_*', claude)
+        self.assertNotIn('mapsuke:skill_', claude)
 
     def test_system_prompt_is_written_in_english(self):
         import re

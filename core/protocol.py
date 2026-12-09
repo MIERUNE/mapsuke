@@ -126,8 +126,7 @@ Environment: only the first request includes these; later requests do not repeat
 - versions: QGIS, Qt, PyQt, Python, OS, GDAL, GEOS and PROJ. Write code for these.
 - processing_catalog: grouped by provider ID. Entries are [name, display name, optional
   description], and the algorithm ID is provider:name. Prefer existing algorithms and
-  read their help before use. mapsuke:skill_* tools return working knowledge in SKILL:
-  when a task matches one's description, run it once and follow it before acting.
+  read their help before use.
 - python_packages: "name version" installed in QGIS's Python. QGIS and PyQt bindings may
   be absent from it; beyond them and the standard library, use only these packages, and
   never install packages.
