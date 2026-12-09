@@ -24,6 +24,7 @@ FIELD_LIMIT = 100
 IMAGE_LIMIT = 4
 IMAGE_EDGE = 1568
 IMAGE_BYTES = 2_000_000
+GUIDES = Path(__file__).resolve().parents[1] / "guides"
 ICON_PATH = Path(__file__).resolve().parents[1] / "icon" / "icon.png"
 # Images view_image prepared for the agent's next request; the bridge drains it per code block.
 pending_images = []
@@ -393,6 +394,47 @@ class AddTool(AgentAlgorithm):
         return {"ALGORITHM_ID": algorithm_id, "FILE": str(path)}
 
 
+class Guide(AgentAlgorithm):
+    """Working knowledge the agent reads on demand, from guides/<name>.md.
+
+    The file's first line is the description the catalog shows; the rest is the guide.
+    """
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self.description, self.text = path.read_text(encoding="utf-8").split("\n", 1)
+
+    def name(self):
+        return "guide_" + self.path.stem
+
+    def displayName(self):
+        return tr("Guide: ") + self.path.stem.replace("_", " ")
+
+    def group(self):
+        return tr("Guides")
+
+    def groupId(self):
+        return "guides"
+
+    def createInstance(self):
+        return Guide(self.path)
+
+    def flags(self):
+        # Text for the agent; nothing a person would run from the toolbox or a model.
+        return (super().flags() | Qgis.ProcessingAlgorithmFlag.HideFromToolbox
+                | Qgis.ProcessingAlgorithmFlag.HideFromModeler)
+
+    def shortHelpString(self):
+        return self.description
+
+    def initAlgorithm(self, config=None):
+        self.addOutput(QgsProcessingOutputString("GUIDE", tr("Guide")))
+
+    def processAlgorithm(self, parameters, context, feedback):
+        return {"GUIDE": self.text.strip()}
+
+
 class AgentProcessingProvider(QgsProcessingProvider):
     def __init__(self):
         super().__init__()
@@ -413,3 +455,5 @@ class AgentProcessingProvider(QgsProcessingProvider):
         self.addAlgorithm(DownloadFile())
         self.addAlgorithm(ProjectState())
         self.addAlgorithm(ViewImage())
+        for path in sorted(GUIDES.glob("*.md")):
+            self.addAlgorithm(Guide(path))

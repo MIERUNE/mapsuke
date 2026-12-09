@@ -3,7 +3,6 @@ from ..i18n import tr
 import base64
 import json
 import os
-import shutil
 from pathlib import Path
 
 _STRING = {"type": "string"}
@@ -127,7 +126,8 @@ Environment: only the first request includes these; later requests do not repeat
 - versions: QGIS, Qt, PyQt, Python, OS, GDAL, GEOS and PROJ. Write code for these.
 - processing_catalog: grouped by provider ID. Entries are [name, display name, optional
   description], and the algorithm ID is provider:name. Prefer existing algorithms and
-  read their help before use.
+  read their help before use. mapsuke:guide_* tools return working knowledge in GUIDE:
+  when a task matches one's description, run it once and follow the guide before acting.
 - python_packages: "name version" installed in QGIS's Python. QGIS and PyQt bindings may
   be absent from it; beyond them and the standard library, use only these packages, and
   never install packages.
@@ -176,38 +176,11 @@ Reusable tools:
 """
 
 
-BUNDLED_SKILLS = Path(__file__).resolve().parents[1] / "skills"
-
-
 def user_skills_dir(provider):
     """The user-level folder the CLI loads skills from."""
     if provider == "codex":
         return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser() / "skills"
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "skills"
-
-
-def sync_bundled_skills(provider, executable, create_missing=False):
-    """Refresh bundled copies for one CLI; return folders needing creation consent.
-
-    Existing copies, including local edits, are overwritten on every call. Missing
-    folders are created only when the caller has obtained consent. Skip both when
-    the configured executable or its user configuration directory cannot be found.
-    """
-    if not executable or shutil.which(os.path.expanduser(str(executable))) is None:
-        return []
-    skills_dir = user_skills_dir(provider)
-    if not skills_dir.is_absolute() or not skills_dir.parent.is_dir():
-        return []
-    if (skills_dir.exists() or skills_dir.is_symlink()) and not skills_dir.is_dir():
-        return []
-    missing = []
-    for source in sorted(BUNDLED_SKILLS.glob("*/SKILL.md")):
-        target = skills_dir / source.parent.name
-        if create_missing or target.exists() or target.is_symlink():
-            shutil.copytree(source.parent, target, dirs_exist_ok=True)
-        else:
-            missing.append(target)
-    return missing
 
 
 def build_system_prompt(provider="claude", custom_prompt=""):

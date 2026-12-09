@@ -1,7 +1,4 @@
----
-name: mapsuke-cartography
-description: Design and improve maps through Mapsuke, the assistant inside QGIS. Use only in a Mapsuke session when asked to make, style, label, or improve a map on the canvas, in a print layout, or in a report. The user need not mention Mapsuke or QGIS. Do not use for analysis that produces no map.
----
+Map design guide. Read GUIDE before making, styling, labelling or improving a map on the canvas, in a print layout or in a report.
 
 # Designing maps
 

@@ -43,6 +43,15 @@ with tempfile.TemporaryDirectory() as directory:
     assert all(alg.icon().cacheKey() == agent_provider.icon().cacheKey() for alg in agent_provider.algorithms())
     assert registry.algorithmById('mapsuke:add_tool').flags() & Qgis.ProcessingAlgorithmFlag.NoThreading
     assert registry.algorithmById('mapsuke:project_state').flags() & Qgis.ProcessingAlgorithmFlag.NoThreading
+    # Bundled guides are tools the agent reads, hidden from people.
+    guides = sorted(path.stem for path in (ROOT / 'guides').glob('*.md'))
+    assert guides == ['cartography', 'export_results']
+    for guide in guides:
+        algorithm = registry.algorithmById('mapsuke:guide_' + guide)
+        assert algorithm.flags() & Qgis.ProcessingAlgorithmFlag.HideFromToolbox
+        assert 0 < len(algorithm.shortHelpString()) <= 160 and 'GUIDE' in algorithm.shortHelpString()
+        text = processing.run('mapsuke:guide_' + guide, {})['GUIDE']
+        assert text.startswith('# ') and algorithm.shortHelpString() not in text
     import json
     state = json.loads(processing.run('mapsuke:project_state', {})['STATE'])
     assert state['layers'] == [] and state['active_layer_id'] is None and 'canvas' not in state

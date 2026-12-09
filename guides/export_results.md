@@ -1,7 +1,4 @@
----
-name: mapsuke-export-results
-description: Create or export HTML pages, PDFs, and reports from Mapsuke maps, tables, charts, and analysis results. Use only in a Mapsuke session for requests such as "export this as HTML", "save this map as a PDF", "make a document with maps", or "write a survey report". The user need not ask for a report. Do not use for saving raw data layers or QGIS project files, or for a short explanation in chat.
----
+Export guide. Read GUIDE before creating HTML pages, PDFs or reports from maps, tables, charts or analysis results.
 
 # Exporting results
 
