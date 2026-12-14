@@ -328,6 +328,13 @@ JA = {
     "Could not read AWS credentials: ": "AWS の認証情報を読み込めませんでした: ",
     "The response ended early: ": "応答が途中で終了しました: ",
     "Choose a model. API calls have no default model.": "モデルを選択してください。API 呼び出しにはデフォルトのモデルがありません。",
+    "Could not apply the QGIS authentication configuration. Check it in Mapsuke settings and the QGIS master password.": "QGISの認証設定を適用できませんでした。Mapsukeの設定とQGISのマスターパスワードを確認してください。",
+    "Enter the base URL of the OpenAI-compatible API in Mapsuke settings.": "Mapsukeの設定でOpenAI互換APIのベースURLを入力してください。",
+    "Mapsuke calls the Responses API at this base URL directly, without the Codex CLI, using the selected QGIS authentication configuration, or none. Enter the server's model ID below.": "MapsukeはCodex CLIを使わず、このベースURLのResponses APIを直接呼び出します。認証には選択したQGIS認証設定を使います（なしも可）。サーバーのモデルIDを下に入力してください。",
+    "Base URL": "ベースURL",
+    "Enter the base URL of the OpenAI-compatible API.": "OpenAI互換APIのベースURLを入力してください。",
+    "OpenAI compatible": "OpenAI互換",
+    "QGIS authentication": "QGIS認証",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -678,6 +685,13 @@ TR = {
     "Could not read AWS credentials: ": "AWS kimlik bilgileri okunamadı: ",
     "The response ended early: ": "Yanıt erken sona erdi: ",
     "Choose a model. API calls have no default model.": "Bir model seçin. API çağrılarının varsayılan modeli yoktur.",
+    "Could not apply the QGIS authentication configuration. Check it in Mapsuke settings and the QGIS master password.": "QGIS kimlik doğrulama yapılandırması uygulanamadı. Mapsuke ayarlarını ve QGIS ana parolasını kontrol edin.",
+    "Enter the base URL of the OpenAI-compatible API in Mapsuke settings.": "Mapsuke ayarlarında OpenAI uyumlu API'nin temel URL'sini girin.",
+    "Mapsuke calls the Responses API at this base URL directly, without the Codex CLI, using the selected QGIS authentication configuration, or none. Enter the server's model ID below.": "Mapsuke, Codex CLI olmadan bu temel URL'deki Responses API'yi doğrudan çağırır; seçilen QGIS kimlik doğrulama yapılandırmasını kullanır ya da hiçbirini kullanmaz. Sunucunun model kimliğini aşağıya girin.",
+    "Base URL": "Temel URL",
+    "Enter the base URL of the OpenAI-compatible API.": "OpenAI uyumlu API'nin temel URL'sini girin.",
+    "OpenAI compatible": "OpenAI uyumlu",
+    "QGIS authentication": "QGIS kimlik doğrulaması",
 }
 
 TR[PROCESSING_HELP] = "".join((

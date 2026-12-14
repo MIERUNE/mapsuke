@@ -6,7 +6,7 @@ GUI. The session owns the transcript (api_protocol) and saves it, as a CLI keeps
 import json
 from uuid import uuid4
 
-from qgis.core import QgsNetworkAccessManager
+from qgis.core import QgsApplication, QgsNetworkAccessManager
 from qgis.PyQt.QtCore import QByteArray, QObject, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
@@ -34,12 +34,13 @@ class ApiAgent(QObject):
         self.timer.timeout.connect(lambda: self.cancel(self.label + tr(" response did not finish within 5 minutes")))
 
     def request(self, transcript, prompt, images, provider, endpoint, model, api_key="", effort="",
-                fast_mode=False, web_search=False, custom_prompt=""):
+                fast_mode=False, web_search=False, custom_prompt="", base_url="", authcfg=""):
         """Append the request to transcript and send it; the reply is appended when it completes."""
         if self.process is not None:
             raise RuntimeError(tr("Already waiting for a response"))
         self.label = "Codex" if provider == "codex" else "Claude"
         self.settings = dict(provider=provider, endpoint=endpoint, model=model, api_key=api_key,
+                             base_url=base_url, authcfg=authcfg,
                              effort=effort, fast=fast_mode, web_search=web_search,
                              system=build_system_prompt(provider, custom_prompt))
         self.transcript = transcript
@@ -64,11 +65,17 @@ class ApiAgent(QObject):
         else:
             body = openai_body(self.transcript, s["system"], s["model"], s["effort"], s["fast"], s["web_search"])
         data = json.dumps(body).encode("utf-8")
-        url, headers = endpoint_request(s["provider"], s["endpoint"], s["model"], s["api_key"], data)
+        url, headers = endpoint_request(s["provider"], s["endpoint"], s["model"], s["api_key"], data, s["base_url"])
         # Strict parsing keeps the encoded model ID in a Bedrock path exactly as signed.
         request = QNetworkRequest(QUrl.fromEncoded(QByteArray(url.encode("ascii")), QUrl.ParsingMode.StrictMode))
         for name, value in headers.items():
             request.setRawHeader(name.encode("ascii"), value.encode("utf-8"))
+        if s["authcfg"]:
+            # Any QGIS method applies: headers (Basic, API header, OAuth2) or client certificates.
+            ok, request = QgsApplication.authManager().updateNetworkRequest(request, s["authcfg"])
+            if not ok:
+                raise ValueError(tr("Could not apply the QGIS authentication configuration. "
+                                    "Check it in Mapsuke settings and the QGIS master password."))
         self.turn = ClaudeTurn() if claude else OpenAITurn()
         self.decoder = EventStream() if claude and s["endpoint"] != "default" else ServerSentEvents()
         self.received = 0

@@ -124,9 +124,12 @@ class AgentSession(QObject):
             self.options[provider + "_auth"] = auth if auth in ("subscription", "api_key") else "subscription"
             endpoint = settings.value("mapsuke/" + provider + "_endpoint", "default")
             choices = ("default", "bedrock") if provider == "claude" else (
-                "default", "amazon-bedrock-runtime", "amazon-bedrock")
+                "default", "amazon-bedrock-runtime", "amazon-bedrock", "openai-compatible")
             self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "default"
             self.options[provider + "_custom_model"] = settings.value("mapsuke/" + provider + "_custom_model", "")
+        # The OpenAI-compatible service: a Responses API base URL and an optional QGIS auth config ID.
+        self.options["codex_base_url"] = settings.value("mapsuke/codex_base_url", "")
+        self.options["codex_authcfg"] = settings.value("mapsuke/codex_authcfg", "")
         self.options["notifications"] = settings.value("mapsuke/notifications", True, type=bool)
         # Hidden rather than enabled, so models added in later releases appear by default.
         self.options["disabled_models"] = json.loads(settings.value("mapsuke/disabled_models", "[]"))
@@ -390,6 +393,8 @@ class AgentSession(QObject):
                     raise ValueError(tr("No API key is available. Enter one in Mapsuke settings or switch to subscription sign-in."))
             effort = self.options["effort"] if self.effort_available() else ""
             fast_mode = self.options["fast_mode"] and self.fast_mode_available()
+            if endpoint == "openai-compatible" and not self.options["codex_base_url"]:
+                raise ValueError(tr("Enter the base URL of the OpenAI-compatible API in Mapsuke settings."))
             if uses_api(self.options, provider):
                 if not self.agent_started:
                     self.api_messages = []
@@ -398,7 +403,8 @@ class AgentSession(QObject):
                 self.api.request(self.api_messages, prompt, images, provider, endpoint, self.api_model(),
                                  api_key=key, effort=effort, fast_mode=fast_mode,
                                  web_search=self.options[provider + "_web_search"] and endpoint == "default",
-                                 custom_prompt=self.options["custom_prompt"])
+                                 custom_prompt=self.options["custom_prompt"],
+                                 base_url=self.options["codex_base_url"], authcfg=self.options["codex_authcfg"])
                 return
             self.agent = self.cli
             self.agent.request(self.options[executable_key], prompt, self.options["model"],

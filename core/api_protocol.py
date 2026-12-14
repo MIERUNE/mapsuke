@@ -195,9 +195,12 @@ def sigv4_headers(method, url, body, region, service, key, secret, token, header
     return signed
 
 
-def endpoint_request(provider, endpoint, model, api_key, body):
+def endpoint_request(provider, endpoint, model, api_key, body, base_url=""):
     """Return (url, headers) for a JSON body; raises ValueError when credentials are missing."""
     headers = {"content-type": "application/json"}
+    if endpoint == "openai-compatible":
+        # Its QGIS authentication configuration is applied to the request by core.api.
+        return base_url.rstrip("/") + "/responses", headers
     if endpoint == "default":
         if provider == "claude":
             return ANTHROPIC_URL, {**headers, "x-api-key": api_key, "anthropic-version": "2023-06-01"}

@@ -82,7 +82,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        calls.append({"path": self.path, "headers": dict(self.headers.items()), "body": body})
+        # Header name casing differs between Qt builds.
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        calls.append({"path": self.path, "headers": headers, "body": body})
         auth = self.headers.get("x-api-key") or self.headers.get("authorization")
         if auth in ("sk-ant-wrong", "Bearer sk-openai-wrong"):
             self.send(401, json.dumps({"type": "error", "error": {"message": "invalid x-api-key"}}).encode(),
@@ -225,6 +227,25 @@ with tempfile.TemporaryDirectory() as directory:
     assert turn(session, "mantle") == "Codex OK", session.messages
     assert calls[0]["path"] == "/v1/responses" and calls[0]["body"]["model"] == "openai.gpt-smoke"
     assert calls[0]["headers"]["authorization"] == "Bearer bedrock-key" and "tools" not in calls[0]["body"]
+
+    # OpenAI compatible: the base URL with a QGIS authentication configuration, then none.
+    from qgis.core import QgsAuthMethodConfig
+    config = QgsAuthMethodConfig("Basic")
+    config.setName("compatible")
+    config.setConfig("username", "user")
+    config.setConfig("password", "pass")
+    ok, config = QgsApplication.authManager().storeAuthenticationConfig(config)
+    assert ok
+    session.update_settings({"codex_endpoint": "openai-compatible", "codex_custom_model": "local-model",
+                             "codex_base_url": local + "/v1/", "codex_authcfg": config.id()})
+    assert turn(session, "compatible") == "Codex OK", session.messages
+    assert calls[0]["path"] == "/v1/responses" and calls[0]["body"]["model"] == "local-model"
+    assert calls[0]["headers"]["authorization"] == "Basic dXNlcjpwYXNz" and "tools" not in calls[0]["body"]
+    session.update_settings({"codex_authcfg": ""})
+    assert turn(session, "no auth") == "Codex OK", session.messages
+    assert "authorization" not in calls[0]["headers"]
+    session.update_settings({"codex_base_url": ""})
+    assert turn(session, "no url") != "Codex OK" and not calls
     session.shutdown()
 server.shutdown()
 print("PASS: API sessions")

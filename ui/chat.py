@@ -10,7 +10,7 @@ import tempfile
 import threading
 
 from qgis.core import QgsProcessingUtils
-from qgis.gui import QgsCodeEditorPython
+from qgis.gui import QgsAuthConfigSelect, QgsCodeEditorPython
 from qgis.PyQt.Qsci import QsciScintilla
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QPen, QTextOption
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
@@ -699,6 +699,7 @@ class SettingsDialog(QDialog):
         self.api_key_rows = {}
         self.api_key_labels = {}
         self.auth_help = {}
+        self.auth_rows = {}
         self.endpoints = {}
         self.custom_model_labels = {}
         self.custom_models = {}
@@ -726,6 +727,7 @@ class SettingsDialog(QDialog):
             else:
                 endpoint.addItem("Amazon Bedrock Runtime", "amazon-bedrock-runtime")
                 endpoint.addItem("Amazon Bedrock Mantle", "amazon-bedrock")
+                endpoint.addItem(tr("OpenAI compatible"), "openai-compatible")
             endpoint.setCurrentIndex(max(0, endpoint.findData(options.get(provider + "_endpoint", "default"))))
             form.addRow(tr("Model service"), endpoint)
             auth = QComboBox()
@@ -751,6 +753,17 @@ class SettingsDialog(QDialog):
             custom_model = QLineEdit(options.get(provider + "_custom_model", ""))
             custom_model.setPlaceholderText(tr("Optional model ID for the model picker"))
             form.addRow(tr("Custom model ID"), custom_model)
+            if provider == "codex":
+                self.base_url = QLineEdit(options.get("codex_base_url", ""))
+                self.base_url.setPlaceholderText("http://localhost:8000/v1")
+                form.addRow(tr("Base URL"), self.base_url)
+                # Offers "No authentication" itself; core.api applies the config to each request.
+                self.authcfg = QgsAuthConfigSelect()
+                self.authcfg.setConfigId(options.get("codex_authcfg", ""))
+                form.addRow(tr("QGIS authentication"), self.authcfg)
+                self.compatible_rows = [(self.base_url, form.labelForField(self.base_url)),
+                                        (self.authcfg, form.labelForField(self.authcfg))]
+            self.auth_rows[provider] = (auth, form.labelForField(auth))
             self.endpoints[provider] = endpoint
             self.custom_models[provider] = custom_model
             self.custom_model_labels[provider] = form.labelForField(custom_model)
@@ -894,6 +907,13 @@ class SettingsDialog(QDialog):
             else:
                 auth.addItem(tr("AWS credentials"), "aws")
             auth.blockSignals(False)
+        compatible = endpoint == "openai-compatible"
+        for widget in self.auth_rows[provider]:
+            widget.setVisible(not compatible)
+        if provider == "codex":
+            for field, label in self.compatible_rows:
+                field.setVisible(compatible)
+                label.setVisible(compatible)
         self.custom_models[provider].setVisible(endpoint != "default")
         self.custom_model_labels[provider].setVisible(endpoint != "default")
         # Other services offer only the custom model ID, so this list would not affect the picker.
@@ -902,7 +922,12 @@ class SettingsDialog(QDialog):
         self.api_key_rows[provider].setVisible(needs_key)
         self.api_key_labels[provider].setVisible(needs_key)
         self.api_keys[provider][0].setEnabled(needs_key)
-        if endpoint != "default":
+        if compatible:
+            self.auth_help[provider].setText(tr(
+                "Mapsuke calls the Responses API at this base URL directly, without the Codex CLI, "
+                "using the selected QGIS authentication configuration, or none. "
+                "Enter the server's model ID below."))
+        elif endpoint != "default":
             self.auth_help[provider].setText(tr(
                 "Amazon Bedrock uses the AWS credentials or Bedrock API key and Region configured for QGIS. "
                 "Select an available Bedrock model ID below."))
@@ -979,6 +1004,10 @@ class SettingsDialog(QDialog):
                 QMessageBox.warning(self, tr("API key"), tr("Enter an API key for this model service."))
                 key.setFocus()
                 return
+        if self.endpoints["codex"].currentData() == "openai-compatible" and not self.base_url.text().strip():
+            QMessageBox.warning(self, tr("Base URL"), tr("Enter the base URL of the OpenAI-compatible API."))
+            self.base_url.setFocus()
+            return
         for provider, (key, forget) in self.api_keys.items():
             endpoint = self.endpoints[provider].currentData()
             if endpoint != "default" or self.auth[provider].currentData() != "api_key" or not key.text().strip():
@@ -1024,6 +1053,8 @@ class SettingsDialog(QDialog):
                 "codex_executable": self.codex_executable.text().strip(),
                 "custom_prompt": self.custom_prompt.toPlainText().strip(),
                 "notifications": self.notifications.isChecked(),
+                "codex_base_url": self.base_url.text().strip(),
+                "codex_authcfg": self.authcfg.configId(),
                 **{provider + "_web_search": check.isChecked() for provider, check in self.web_search.items()},
                 **{provider + "_auth": value for provider, value in self.default_auth.items()},
                 **{provider + "_endpoint": choice.currentData() for provider, choice in self.endpoints.items()},
