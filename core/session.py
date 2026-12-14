@@ -9,7 +9,7 @@ from pathlib import Path
 from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
-from .credentials import api_key
+from .credentials import api_key, auth_headers
 from .protocol import build_prompt
 from .environment import environment
 from .processing_provider import IMAGE_LIMIT, prepare_image
@@ -115,9 +115,12 @@ class AgentSession(QObject):
             self.options[provider + "_auth"] = auth if auth in ("subscription", "api_key") else "subscription"
             endpoint = settings.value("mapsuke/" + provider + "_endpoint", "default")
             choices = ("default", "bedrock") if provider == "claude" else (
-                "default", "amazon-bedrock-runtime", "amazon-bedrock")
+                "default", "amazon-bedrock-runtime", "amazon-bedrock", "openai-compatible")
             self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "default"
             self.options[provider + "_custom_model"] = settings.value("mapsuke/" + provider + "_custom_model", "")
+        # The OpenAI-compatible service: a Responses API base URL and an optional QGIS auth config ID.
+        self.options["codex_base_url"] = settings.value("mapsuke/codex_base_url", "")
+        self.options["codex_authcfg"] = settings.value("mapsuke/codex_authcfg", "")
         self.options["notifications"] = settings.value("mapsuke/notifications", True, type=bool)
         # Hidden rather than enabled, so models added in later releases appear by default.
         self.options["disabled_models"] = json.loads(settings.value("mapsuke/disabled_models", "[]"))
@@ -374,6 +377,11 @@ class AgentSession(QObject):
                 key = api_key(self.options["provider"])
                 if not key:
                     raise ValueError(tr("No API key is available. Enter one in Mapsuke settings or switch to subscription sign-in."))
+            headers = {}
+            if endpoint == "openai-compatible":
+                if not self.options["codex_base_url"]:
+                    raise ValueError(tr("Enter the base URL of the OpenAI-compatible API in Mapsuke settings."))
+                headers = auth_headers(self.options["codex_authcfg"])
             self.agent.request(self.options[executable_key], prompt, self.options["model"],
                                self.native_session_id or self.session_id, resume=self.agent_started,
                                provider=self.options["provider"],
@@ -386,7 +394,7 @@ class AgentSession(QObject):
                                effort=self.options["effort"] if self.effort_available() else "",
                                fast_mode=self.options["fast_mode"] and self.fast_mode_available(),
                                custom_prompt=self.options["custom_prompt"], images=images, api_key=key,
-                               endpoint=endpoint)
+                               endpoint=endpoint, base_url=self.options["codex_base_url"], headers=headers)
         except Exception as exc:
             self.on_failure(str(exc))
 

@@ -28,7 +28,8 @@ with open(os.environ['MAPSUKE_ENDPOINT_TEST_LOG'], 'w') as log:
     json.dump({'args': sys.argv[1:], 'env': {key: os.environ.get(key) for key in (
         'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
         'CLAUDE_CODE_USE_BEDROCK', 'CODEX_API_KEY', 'OPENAI_API_KEY',
-        'AWS_REGION', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK')}}, log)
+        'AWS_REGION', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK',
+        'MAPSUKE_HTTP_HEADER_0', 'MAPSUKE_HTTP_HEADER_1')}}, log)
 sys.exit(1)
 """)
     cli.chmod(0o755)
@@ -41,12 +42,12 @@ sys.exit(1)
     os.environ["AWS_BEARER_TOKEN_BEDROCK"] = "bedrock-key"
     agent = AgentProcess(app, path)
 
-    def run(provider, endpoint, api_key="", web_search=False, resume=False):
+    def run(provider, endpoint, api_key="", web_search=False, resume=False, **extra):
         log = path / "call.json"
         log.unlink(missing_ok=True)
         agent.request(str(cli), "hello", provider=provider, endpoint=endpoint,
                       api_key=api_key, web_search=web_search,
-                      resume=resume, session_id="test-session" if resume else None)
+                      resume=resume, session_id="test-session" if resume else None, **extra)
         deadline = time.monotonic() + 5
         while agent.process is not None and time.monotonic() < deadline:
             app.processEvents()
@@ -88,6 +89,21 @@ sys.exit(1)
     assert codex_aws["env"]["AWS_BEARER_TOKEN_BEDROCK"] == "bedrock-key"
     assert codex_aws["env"]["CODEX_API_KEY"] is None
     assert not any(arg.startswith("forced_login_method=") for arg in codex_aws["args"])
+
+    compatible = run("codex", "openai-compatible", base_url="http://localhost:8000/v1",
+                     headers={"Authorization": "Bearer header-secret", "X-Org": "mierune"})
+    args = compatible["args"]
+    assert 'model_provider="mapsuke"' in args
+    assert 'model_providers.mapsuke.base_url="http://localhost:8000/v1"' in args
+    assert ('model_providers.mapsuke.env_http_headers={"Authorization"="MAPSUKE_HTTP_HEADER_0",'
+            '"X-Org"="MAPSUKE_HTTP_HEADER_1"}') in args
+    assert not any("header-secret" in arg for arg in args)
+    assert compatible["env"]["MAPSUKE_HTTP_HEADER_0"] == "Bearer header-secret"
+    assert compatible["env"]["MAPSUKE_HTTP_HEADER_1"] == "mierune"
+    assert compatible["env"]["OPENAI_API_KEY"] is None and compatible["env"]["AWS_BEARER_TOKEN_BEDROCK"] is None
+    no_auth = run("codex", "openai-compatible", base_url="http://localhost:8000/v1")
+    assert "model_providers.mapsuke.env_http_headers={}" in no_auth["args"]
+    assert no_auth["env"]["MAPSUKE_HTTP_HEADER_0"] is None
 
     agent.close()
 print("PASS: endpoint routing and credential isolation")

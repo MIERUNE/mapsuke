@@ -80,7 +80,8 @@ class AgentProcess(QObject):
     def request(self, executable, prompt, model="", session_id=None, resume=False,
                 enable_skills=False, enable_connectors=False, provider="claude", codex_capabilities=None,
                 effort="", fast_mode=False, custom_prompt="", images=(), api_key="",
-                endpoint="default", claude_skills=None, claude_connectors=None, web_search=False):
+                endpoint="default", claude_skills=None, claude_connectors=None, web_search=False,
+                base_url="", headers=None):
         if self.process is not None:
             raise RuntimeError(tr("Already waiting for a response"))
         from .capabilities import codex_capability_args
@@ -99,7 +100,7 @@ class AgentProcess(QObject):
         process = QProcess(self)
         self.process = process
         process.setWorkingDirectory(str(self.workdir))
-        process.setProcessEnvironment(cli_environment(provider, api_key, endpoint))
+        env = cli_environment(provider, api_key, endpoint)
         process.readyReadStandardOutput.connect(self._read_stdout)
         process.readyReadStandardError.connect(self._read_stderr)
         process.errorOccurred.connect(self._error)
@@ -120,6 +121,16 @@ class AgentProcess(QObject):
                      "-c", "developer_instructions=" + json.dumps(system_prompt)]
             if endpoint == "default":
                 args += ["-c", 'forced_login_method="api"' if api_key else 'forced_login_method="chatgpt"']
+            elif endpoint == "openai-compatible":
+                # Header values go through the environment so they never appear in the process list.
+                header_vars = {name: "MAPSUKE_HTTP_HEADER_%d" % index for index, name in enumerate(headers or {})}
+                for name, variable in header_vars.items():
+                    env.insert(variable, headers[name])
+                args += ["-c", 'model_provider="mapsuke"',
+                         "-c", 'model_providers.mapsuke.name="OpenAI compatible"',
+                         "-c", "model_providers.mapsuke.base_url=" + json.dumps(base_url),
+                         "-c", "model_providers.mapsuke.env_http_headers={" + ",".join(
+                             json.dumps(name) + "=" + json.dumps(variable) for name, variable in header_vars.items()) + "}"]
             else:
                 args += ["-c", "model_provider=" + json.dumps(endpoint)]
             args += ["-c", 'service_tier="fast"' if fast_mode else 'service_tier="default"']
@@ -164,6 +175,7 @@ class AgentProcess(QObject):
                 args.extend(["--resume" if resume else "--session-id", session_id])
             if model.strip():
                 args.extend(["--model", model.strip()])
+        process.setProcessEnvironment(env)
         process.start(os.path.expanduser(executable), args)
         self.timer.start(300000)
 
