@@ -187,6 +187,36 @@ key_dialog.api_keys["claude"][0].setText("endpoint-smoke-key")
 key_dialog.accept()
 assert credentials.api_key("claude") == "endpoint-smoke-key"
 assert credentials.remove_api_key("claude")
+# OpenAI compatible: only the base URL and QGIS auth rows, and the config's headers.
+from qgis.core import QgsAuthMethodConfig
+config = QgsAuthMethodConfig("Basic")
+config.setName("compatible")
+config.setConfig("username", "user")
+config.setConfig("password", "pass")
+ok, config = QgsApplication.authManager().storeAuthenticationConfig(config)
+assert ok and config.id()
+assert credentials.auth_headers("") == {}
+# Qt 6 lowercases header names; HTTP treats them case-insensitively.
+headers = {name.lower(): value for name, value in credentials.auth_headers(config.id()).items()}
+assert headers == {"authorization": "Basic dXNlcjpwYXNz"}, headers
+compatible = SettingsDialog(session.options)
+compatible.endpoints["codex"].setCurrentIndex(compatible.endpoints["codex"].findData("openai-compatible"))
+assert compatible.auth["codex"].isHidden() and not compatible.base_url.isHidden()
+assert not compatible.authcfg.isHidden() and not compatible.custom_models["codex"].isHidden()
+from unittest.mock import patch
+from qgis.PyQt.QtWidgets import QMessageBox
+with patch.object(QMessageBox, "warning") as warning:
+    compatible.accept()  # No base URL yet
+assert warning.called and compatible.result() == 0
+compatible.base_url.setText("http://localhost:8000/v1")
+compatible.authcfg.setConfigId(config.id())
+compatible.accept()
+values = compatible.options()
+assert values["codex_endpoint"] == "openai-compatible" and values["codex_authcfg"] == config.id()
+assert values["codex_base_url"] == "http://localhost:8000/v1"
+compatible.endpoints["codex"].setCurrentIndex(compatible.endpoints["codex"].findData("default"))
+assert not compatible.auth["codex"].isHidden() and compatible.base_url.isHidden()
+compatible.close()
 session.shutdown()
 dialog.close()
 from mapsuke_endpoint_ui_test.ui.dock import AgentDock

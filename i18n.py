@@ -320,6 +320,13 @@ JA = {
     "Skill": "スキル",
     "Skill: cartography": "スキル: 地図デザイン",
     "Skill: export results": "スキル: 結果のエクスポート",
+    "Could not apply the QGIS authentication configuration. Check it in Mapsuke settings and the QGIS master password.": "QGISの認証設定を適用できませんでした。Mapsukeの設定とQGISのマスターパスワードを確認してください。",
+    "Enter the base URL of the OpenAI-compatible API in Mapsuke settings.": "Mapsukeの設定でOpenAI互換APIのベースURLを入力してください。",
+    "Codex calls the Responses API at this base URL. The headers of the selected QGIS authentication configuration, such as Basic or API header, are sent with each request. Enter the server's model ID below.": "CodexはこのベースURLのResponses APIを呼び出します。選択したQGIS認証設定（BasicやAPIヘッダーなど）のヘッダーが各リクエストに付きます。サーバーのモデルIDを下に入力してください。",
+    "Base URL": "ベースURL",
+    "Enter the base URL of the OpenAI-compatible API.": "OpenAI互換APIのベースURLを入力してください。",
+    "OpenAI compatible": "OpenAI互換",
+    "QGIS authentication": "QGIS認証",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -662,6 +669,13 @@ TR = {
     "Skill": "Beceri",
     "Skill: cartography": "Beceri: kartografya",
     "Skill: export results": "Beceri: sonuçları dışa aktarma",
+    "Could not apply the QGIS authentication configuration. Check it in Mapsuke settings and the QGIS master password.": "QGIS kimlik doğrulama yapılandırması uygulanamadı. Mapsuke ayarlarını ve QGIS ana parolasını kontrol edin.",
+    "Enter the base URL of the OpenAI-compatible API in Mapsuke settings.": "Mapsuke ayarlarında OpenAI uyumlu API'nin temel URL'sini girin.",
+    "Codex calls the Responses API at this base URL. The headers of the selected QGIS authentication configuration, such as Basic or API header, are sent with each request. Enter the server's model ID below.": "Codex bu temel URL'deki Responses API'yi çağırır. Seçilen QGIS kimlik doğrulama yapılandırmasının başlıkları (Basic veya API başlığı gibi) her istekle gönderilir. Sunucunun model kimliğini aşağıya girin.",
+    "Base URL": "Temel URL",
+    "Enter the base URL of the OpenAI-compatible API.": "OpenAI uyumlu API'nin temel URL'sini girin.",
+    "OpenAI compatible": "OpenAI uyumlu",
+    "QGIS authentication": "QGIS kimlik doğrulaması",
 }
 
 TR[PROCESSING_HELP] = "".join((

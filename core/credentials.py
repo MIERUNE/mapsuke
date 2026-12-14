@@ -31,3 +31,20 @@ def store_api_key(provider, value):
 def remove_api_key(provider):
     manager = QgsApplication.authManager()
     return not manager.existsAuthSetting(_key(provider)) or bool(manager.removeAuthSetting(_key(provider)))
+
+
+def auth_headers(authcfg):
+    """Return the HTTP headers a QGIS authentication configuration adds; {} without one.
+
+    Works for header-based methods (Basic, API header, OAuth2); certificate methods add none.
+    """
+    if not authcfg:
+        return {}
+    from qgis.PyQt.QtNetwork import QNetworkRequest
+    ok, request = QgsApplication.authManager().updateNetworkRequest(QNetworkRequest(), authcfg)
+    if not ok:
+        from ..i18n import tr
+        raise ValueError(tr("Could not apply the QGIS authentication configuration. "
+                            "Check it in Mapsuke settings and the QGIS master password."))
+    return {bytes(name).decode("latin-1"): bytes(request.rawHeader(name)).decode("latin-1")
+            for name in request.rawHeaderList()}

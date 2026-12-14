@@ -11,7 +11,7 @@ Mapsuke running in QGIS. Map data © [OpenStreetMap contributors](https://www.op
 ## Key ideas
 
 - **No MCP setup:** Connect your agent to QGIS directly.
-- **Your own agent:** Use your Claude Code or Codex CLI login, or an API key.
+- **Your own agent:** Use your Claude Code or Codex CLI login, or an API key. Codex can also call any OpenAI-compatible Responses API server, authenticated through a QGIS authentication configuration or not at all.
 - **Python in QGIS:** The agent runs Python with QGIS and Processing tools. This code has the same file and network permissions as QGIS; review it before running it.
 - **Processing tools as skills:** The agent discovers the Processing tools available in QGIS and uses them like skills.
 - **Built-in skills:** Map design and export know-how ships as `mapsuke:skill_*` Processing tools the agent reads when a task calls for it. Nothing is copied into your CLI's skills folder.
