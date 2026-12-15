@@ -765,8 +765,8 @@ class SettingsDialog(QDialog):
             region.setPlaceholderText(tr("From the AWS configuration"))
             add_row("region", tr("Region"), region)
             custom_model = QLineEdit(options.get(provider + "_custom_model", ""))
-            custom_model.setPlaceholderText(tr("Optional model ID for the model picker"))
-            add_row("custom_model", tr("Custom model ID"), custom_model)
+            custom_model.setPlaceholderText(tr("Model IDs for the model picker, separated by commas"))
+            add_row("custom_model", tr("Custom model IDs"), custom_model)
             self.endpoints[provider] = endpoint
             self.fields[provider] = fields
             self.rows[provider] = rows

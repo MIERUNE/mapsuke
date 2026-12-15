@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from mapsuke.core import model_compat
-from mapsuke.core.model_compat import (_capabilities, is_listed, known_models, listed_codex_models, picker_models,
+from mapsuke.core.model_compat import (_capabilities, custom_models, is_listed, known_models, listed_codex_models, picker_models,
                                        unavailable_reason)
 from mapsuke.core.models import DEFAULT_CHOICE, Model
 
@@ -102,6 +102,15 @@ class ModelCompatibilityTests(unittest.TestCase):
         picked = [model for _, model in picker_models("codex", "/missing/codex", "api", "", listed={"gpt-6-sol"})]
         self.assertEqual(picked, ["gpt-6-sol", ""])
         self.assertIn("gpt-6-sol", known_models("codex", "/missing/codex", api=True))
+
+    def test_several_custom_models_come_first(self):
+        self.assertEqual(custom_models(" a, b  c,a ,"), ["a", "b", "c"])
+        self.assertEqual(custom_models(""), [])
+        self.assertEqual(picker_models("codex", "/missing/codex", None, "m1, us.anthropic.m2:0"),
+                         [("m1", "m1"), ("us.anthropic.m2:0", "us.anthropic.m2:0"), DEFAULT_CHOICE])
+        picked = [model for _, model in picker_models("codex", "/missing/codex", "api", "gpt-6-sol, mine",
+                                                      listed={"gpt-6-sol", "gpt-6-luna"})]
+        self.assertEqual(picked, ["gpt-6-sol", "mine", "gpt-6-luna", ""])
 
     def test_listed_matches_dated_snapshots_only(self):
         self.assertTrue(is_listed("claude-sonnet-4-5", {"claude-sonnet-4-5-20250929"}))

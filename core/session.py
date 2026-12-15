@@ -17,7 +17,7 @@ from .environment import environment
 from .processing_provider import IMAGE_LIMIT, prepare_image
 from .runtime import QgisRuntime
 from .session_store import SessionStore
-from .model_compat import known_models, unavailable_reason
+from .model_compat import custom_models, known_models, unavailable_reason
 from .models import default_effort, has_effort, has_fast_mode
 import json
 from uuid import uuid4
@@ -473,7 +473,7 @@ class AgentSession(QObject):
     def api_model(self):
         """The model for an API call, which has no CLI default to fall back on."""
         provider = self.options["provider"]
-        model = self.options["model"] or self.options[provider + "_custom_model"]
+        model = self.options["model"] or next(iter(custom_models(self.options[provider + "_custom_model"])), "")
         if not model and official_service(self.options, provider):
             # Claude's table and Codex's catalog list the newest model first.
             model = next(iter(self.known_models()), "")

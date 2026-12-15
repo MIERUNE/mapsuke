@@ -260,8 +260,6 @@ JA = {
     "Could not delete the saved API key.": "保存したAPIキーを削除できませんでした。",
     "Saved. Enter a new key to replace it.": "保存済み。置き換える場合は新しいキーを入力",
     "Default": "デフォルト",
-    "Optional model ID for the model picker": "モデル選択に追加するモデル ID（任意）",
-    "Custom model ID": "任意のモデル ID",
     "Enter an API key for this model service.": "このモデルの接続先で使う API キーを入力してください。",
     " could not authenticate with the configured model service: ": "は設定したモデルの接続先で認証できませんでした: ",
     "Could not save the API key. Check the QGIS master password and try again.": "APIキーを保存できませんでした。QGISのマスターパスワードを確認して再度お試しください。",
@@ -339,6 +337,8 @@ JA = {
     "Access key ID": "アクセスキーID",
     "Secret access key": "シークレットアクセスキー",
     "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "MapsukeがAmazon Bedrockを直接呼び出します。認証には、ここに入力したアクセスキーを使います。空欄なら、QGISから見つかるAWS認証情報（環境変数、~/.aws、boto3）を使います。Bedrock APIキーも選べます。シークレットはQGIS認証データベースに暗号化して保存されます。BedrockのモデルIDを下に入力してください。",
+    "Model IDs for the model picker, separated by commas": "モデル選択欄に追加するモデルID（カンマ区切り）",
+    "Custom model IDs": "任意のモデルID",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -621,8 +621,6 @@ TR = {
     "Could not delete the saved API key.": "Kayıtlı API anahtarı silinemedi.",
     "Saved. Enter a new key to replace it.": "Kaydedildi. Değiştirmek için yeni bir anahtar girin.",
     "Default": "Varsayılan",
-    "Optional model ID for the model picker": "Model seçici için isteğe bağlı model kimliği",
-    "Custom model ID": "Özel model kimliği",
     "Enter an API key for this model service.": "Bu model hizmeti için bir API anahtarı girin.",
     " could not authenticate with the configured model service: ": " yapılandırılmış model hizmetiyle kimlik doğrulayamadı: ",
     "Could not save the API key. Check the QGIS master password and try again.": "API anahtarı kaydedilemedi. QGIS ana parolasını denetleyip yeniden deneyin.",
@@ -700,6 +698,8 @@ TR = {
     "Access key ID": "Erişim anahtarı kimliği",
     "Secret access key": "Gizli erişim anahtarı",
     "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "Mapsuke, Amazon Bedrock'u doğrudan çağırır: burada girilen erişim anahtarıyla, bu boşsa QGIS için bulunan AWS kimlik bilgileriyle (ortam değişkenleri, ~/.aws veya boto3) ya da bir Bedrock API anahtarıyla. Gizli bilgiler QGIS kimlik doğrulama veritabanında şifreli olarak saklanır. Aşağıya bir Bedrock model kimliği girin.",
+    "Model IDs for the model picker, separated by commas": "Model seçicisi için model kimlikleri, virgülle ayrılmış",
+    "Custom model IDs": "Özel model kimlikleri",
 }
 
 TR[PROCESSING_HELP] = "".join((

@@ -108,13 +108,19 @@ def is_listed(model, listed):
     return model in listed or any(snapshot.fullmatch(entry) for entry in listed)
 
 
+def custom_models(text):
+    """The model IDs in a custom model setting, separated by commas or spaces, without repeats."""
+    return list(dict.fromkeys(model for model in re.split(r"[\s,]+", text) if model))
+
+
 def picker_models(provider, executable, connection, custom_model, on_ready=None, listed=None):
     """Return (label, ID) for the chat picker: the custom model, the models offered, then Default.
 
     connection: "cli" offers what the CLI can run; "api" (the provider's own API) offers its
     table, only the models in listed once the API has listed them; None offers none.
     """
-    custom = [(custom_model, custom_model)] if custom_model else []
+    ids = custom_models(custom_model)
+    custom = [(model, model) for model in ids]
     if connection == "cli":
         offered = [(label, model) for label, model, issue in offered_models(provider, executable, on_ready)
                    if not issue]
@@ -122,4 +128,4 @@ def picker_models(provider, executable, connection, custom_model, on_ready=None,
         offered = [(row.label, row.id) for row in api_table(provider) if listed is None or is_listed(row.id, listed)]
     else:
         offered = []
-    return custom + [entry for entry in offered if entry[1] != custom_model] + [DEFAULT_CHOICE]
+    return custom + [entry for entry in offered if entry[1] not in ids] + [DEFAULT_CHOICE]
