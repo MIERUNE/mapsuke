@@ -756,6 +756,10 @@ class SettingsDialog(QDialog):
             aws_auth.addItem(tr("Bedrock API key"), "bedrock_key")
             aws_auth.setCurrentIndex(max(0, aws_auth.findData(options.get(provider + "_aws_auth", "aws"))))
             add_row("aws_auth", tr("Authentication"), aws_auth)
+            access_key_id = QLineEdit(options.get(provider + "_aws_access_key_id", ""))
+            access_key_id.setPlaceholderText(tr("From environment variables or ~/.aws when empty"))
+            add_row("aws_access_key_id", tr("Access key ID"), access_key_id)
+            add_row("aws_secret", tr("Secret access key"), self.key_row(provider + "_aws_secret", ""))
             add_row("bedrock_key", tr("Bedrock API key"), self.key_row(provider + "_bedrock", ""))
             region = QLineEdit(options.get(provider + "_region", ""))
             region.setPlaceholderText(tr("From the AWS configuration"))
@@ -914,6 +918,8 @@ class SettingsDialog(QDialog):
                    "api_key": api and fields["api_auth"].currentData() == "api_key",
                    "authcfg": api and fields["api_auth"].currentData() == "authcfg",
                    "aws_auth": aws, "bedrock_key": aws and fields["aws_auth"].currentData() == "bedrock_key",
+                   "aws_access_key_id": aws and fields["aws_auth"].currentData() == "aws",
+                   "aws_secret": aws and fields["aws_auth"].currentData() == "aws",
                    "region": aws, "custom_model": endpoint != "cli"}
         for name, (field, label) in self.rows[provider].items():
             field.setVisible(visible[name])
@@ -935,9 +941,9 @@ class SettingsDialog(QDialog):
                 "a QGIS authentication configuration, or none, can be used instead."))
         else:
             self.auth_help[provider].setText(tr(
-                "Mapsuke calls Amazon Bedrock directly with the AWS credentials found for QGIS (environment "
-                "variables, ~/.aws or boto3) or a Bedrock API key stored encrypted in QGIS. "
-                "Enter a Bedrock model ID below."))
+                "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials "
+                "found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. "
+                "Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below."))
 
     def provider_executable(self, provider):
         return (self.codex_executable if provider == "codex" else self.executable).text().strip()
@@ -1072,7 +1078,8 @@ class SettingsDialog(QDialog):
                 **{provider + "_" + name: fields[name].currentData()
                    for provider, fields in self.fields.items() for name in ("api_auth", "aws_auth")},
                 **{provider + "_" + name: fields[name].text().strip()
-                   for provider, fields in self.fields.items() for name in ("base_url", "region", "custom_model")},
+                   for provider, fields in self.fields.items()
+                   for name in ("base_url", "region", "custom_model", "aws_access_key_id")},
                 **{provider + "_authcfg": fields["authcfg"].configId() for provider, fields in self.fields.items()},
                 # Keep hidden models the dialog does not list, such as Codex models the CLI did not list now.
                 "disabled_models": [model for model in self.disabled_models if model not in self.model_checks] +

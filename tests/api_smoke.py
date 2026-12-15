@@ -265,6 +265,12 @@ with tempfile.TemporaryDirectory() as directory:
                              "codex_region": "eu-west-1"})
     assert turn(session, "stored bedrock key") == "Codex OK", session.messages
     assert calls[0]["headers"]["authorization"] == "Bearer stored-bedrock-key"
+    # An access key from settings signs the request, even with a Bedrock API key in the environment.
+    assert credentials.store_api_key("codex_aws_secret", "settings-secret")
+    session.update_settings({"codex_aws_auth": "aws", "codex_aws_access_key_id": "AKSETTINGS"})
+    assert turn(session, "access key") == "Codex OK", session.messages
+    assert calls[0]["headers"]["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKSETTINGS/")
+    assert "/eu-west-1/bedrock-mantle/aws4_request" in calls[0]["headers"]["authorization"]
     session.shutdown()
 server.shutdown()
 print("PASS: API sessions")

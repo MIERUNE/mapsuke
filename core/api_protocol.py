@@ -44,6 +44,8 @@ def stored_key_name(options, provider):
         return provider if options[provider + "_api_auth"] == "api_key" else None
     if endpoint != "cli" and options[provider + "_aws_auth"] == "bedrock_key":
         return provider + "_bedrock"
+    if endpoint != "cli" and options.get(provider + "_aws_access_key_id"):
+        return provider + "_aws_secret"
     return None
 
 
@@ -244,12 +246,12 @@ def sigv4_headers(method, url, body, region, service, key, secret, token, header
     return signed
 
 
-def endpoint_request(provider, endpoint, model, api_key, body, base_url="", region=""):
+def endpoint_request(provider, endpoint, model, api_key, body, base_url="", region="", aws_keys=None):
     """Return (url, headers) for a JSON body; raises ValueError when credentials are missing.
 
     api_key is the stored API key or Bedrock API key, or "" for none. Without one, "api" sends
     no credentials (core.api applies a chosen QGIS authentication configuration) and Bedrock
-    uses the AWS credentials.
+    signs with aws_keys, the (key, secret, session token) from settings, else the AWS credentials.
     """
     headers = {"content-type": "application/json"}
     if endpoint == "api":
@@ -261,8 +263,8 @@ def endpoint_request(provider, endpoint, model, api_key, body, base_url="", regi
         if api_key:
             headers["authorization"] = "Bearer " + api_key
         return (base_url or OPENAI_BASE_URL).rstrip("/") + "/responses", headers
-    if api_key:
-        region, token, keys = _require_region(aws_region(region)), api_key, None
+    if api_key or aws_keys:
+        region, token, keys = _require_region(aws_region(region)), api_key or None, aws_keys
     else:
         region, token, keys = aws_auth(region)
     if provider == "claude":

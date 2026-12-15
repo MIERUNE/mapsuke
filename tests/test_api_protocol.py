@@ -133,6 +133,12 @@ class RequestTests(unittest.TestCase):
                          ("https://bedrock-mantle.eu-west-1.api.aws/v1/responses", "Bearer stored-key"))
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
             endpoint_request("codex", "amazon-bedrock", "m", "stored-key", b"{}")
+        # Access keys from settings sign the request instead of the environment's credentials.
+        env = {"AWS_REGION": "us-east-1", "AWS_BEARER_TOKEN_BEDROCK": "env-key"}
+        with patch.dict(os.environ, env, clear=True):
+            headers = endpoint_request("claude", "bedrock", "m", "", b"{}", aws_keys=("AKSETTINGS", "secret", ""))[1]
+        self.assertTrue(headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AKSETTINGS/"))
+        self.assertIn("/us-east-1/bedrock/aws4_request", headers["authorization"])
         env = {"AWS_BEARER_TOKEN_BEDROCK": "bedrock-key", "AWS_REGION": "us-east-1"}
         with patch.dict(os.environ, env, clear=True):
             url, headers = endpoint_request("claude", "bedrock", "us.anthropic.claude:0", "", b"{}")

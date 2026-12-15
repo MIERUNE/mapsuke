@@ -334,8 +334,11 @@ JA = {
     "Runs the CLI with its own sign-in. Skills and connectors are available only with the CLI.": "CLIを実行し、CLI自身のサインインを使います。スキルとコネクタはCLIでのみ使えます。",
     "Enter the path of the CLI executable.": "CLIの実行ファイルのパスを入力してください。",
     "Mapsuke calls the API directly. Leave the base URL empty for the official API, or enter the URL of a compatible server. API keys are stored encrypted in the QGIS authentication database; a QGIS authentication configuration, or none, can be used instead.": "MapsukeがAPIを直接呼び出します。公式APIを使う場合はベースURLを空欄のままにし、互換サーバーを使う場合はそのURLを入力します。APIキーはQGIS認証データベースに暗号化して保存されます。代わりにQGIS認証設定を使うことも、認証なしにすることもできます。",
-    "Mapsuke calls Amazon Bedrock directly with the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) or a Bedrock API key stored encrypted in QGIS. Enter a Bedrock model ID below.": "MapsukeがAmazon Bedrockを直接呼び出します。認証には、QGISから見つかるAWS認証情報（環境変数、~/.aws、boto3）か、QGISに暗号化して保存したBedrock APIキーを使います。BedrockのモデルIDを下に入力してください。",
     "CLI ({0})": "CLI（{0}）",
+    "From environment variables or ~/.aws when empty": "空欄なら環境変数か~/.awsから読み込みます",
+    "Access key ID": "アクセスキーID",
+    "Secret access key": "シークレットアクセスキー",
+    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "MapsukeがAmazon Bedrockを直接呼び出します。認証には、ここに入力したアクセスキーを使います。空欄なら、QGISから見つかるAWS認証情報（環境変数、~/.aws、boto3）を使います。Bedrock APIキーも選べます。シークレットはQGIS認証データベースに暗号化して保存されます。BedrockのモデルIDを下に入力してください。",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -692,8 +695,11 @@ TR = {
     "Runs the CLI with its own sign-in. Skills and connectors are available only with the CLI.": "CLI'yi kendi oturum açma bilgileriyle çalıştırır. Beceriler ve bağlayıcılar yalnızca CLI ile kullanılabilir.",
     "Enter the path of the CLI executable.": "CLI yürütülebilir dosyasının yolunu girin.",
     "Mapsuke calls the API directly. Leave the base URL empty for the official API, or enter the URL of a compatible server. API keys are stored encrypted in the QGIS authentication database; a QGIS authentication configuration, or none, can be used instead.": "Mapsuke API'yi doğrudan çağırır. Resmi API için temel URL'yi boş bırakın ya da uyumlu bir sunucunun URL'sini girin. API anahtarları QGIS kimlik doğrulama veritabanında şifreli olarak saklanır; bunun yerine bir QGIS kimlik doğrulama yapılandırması kullanılabilir veya kimlik doğrulama kullanılmayabilir.",
-    "Mapsuke calls Amazon Bedrock directly with the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) or a Bedrock API key stored encrypted in QGIS. Enter a Bedrock model ID below.": "Mapsuke, Amazon Bedrock'u QGIS için bulunan AWS kimlik bilgileriyle (ortam değişkenleri, ~/.aws veya boto3) ya da QGIS'te şifreli saklanan bir Bedrock API anahtarıyla doğrudan çağırır. Aşağıya bir Bedrock model kimliği girin.",
     "CLI ({0})": "CLI ({0})",
+    "From environment variables or ~/.aws when empty": "Boşsa ortam değişkenlerinden veya ~/.aws'den okunur",
+    "Access key ID": "Erişim anahtarı kimliği",
+    "Secret access key": "Gizli erişim anahtarı",
+    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "Mapsuke, Amazon Bedrock'u doğrudan çağırır: burada girilen erişim anahtarıyla, bu boşsa QGIS için bulunan AWS kimlik bilgileriyle (ortam değişkenleri, ~/.aws veya boto3) ya da bir Bedrock API anahtarıyla. Gizli bilgiler QGIS kimlik doğrulama veritabanında şifreli olarak saklanır. Aşağıya bir Bedrock model kimliği girin.",
 }
 
 TR[PROCESSING_HELP] = "".join((

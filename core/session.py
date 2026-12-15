@@ -140,7 +140,8 @@ class AgentSession(QObject):
                 value = settings.value("mapsuke/" + provider + "_" + key, choices[0])
                 self.options[provider + "_" + key] = value if value in choices else choices[0]
             # base_url: empty for the provider's own API. authcfg: QGIS authentication config ID.
-            for key in ("custom_model", "base_url", "authcfg", "region"):
+            # aws_access_key_id: empty for the AWS credentials from the environment; its secret is in the auth DB.
+            for key in ("custom_model", "base_url", "authcfg", "region", "aws_access_key_id"):
                 self.options[provider + "_" + key] = settings.value("mapsuke/" + provider + "_" + key, "")
         self.options["notifications"] = settings.value("mapsuke/notifications", True, type=bool)
         # Hidden rather than enabled, so models added in later releases appear by default.
@@ -434,6 +435,9 @@ class AgentSession(QObject):
                 key = api_key(key_name)
                 if not key:
                     raise ValueError(tr("No API key is available. Enter one in Mapsuke settings."))
+            aws_keys = None
+            if key_name == provider + "_aws_secret":
+                aws_keys, key = (self.options[provider + "_aws_access_key_id"], key, ""), ""
             effort = self.options["effort"] if self.effort_available() else ""
             fast_mode = self.options["fast_mode"] and self.fast_mode_available()
             if uses_api(self.options, provider):
@@ -449,7 +453,7 @@ class AgentSession(QObject):
                                  base_url=self.options[provider + "_base_url"] if api else "",
                                  authcfg=self.options[provider + "_authcfg"]
                                  if api and self.options[provider + "_api_auth"] == "authcfg" else "",
-                                 region="" if api else self.options[provider + "_region"])
+                                 region="" if api else self.options[provider + "_region"], aws_keys=aws_keys)
                 return
             self.agent = self.cli
             self.agent.request(self.options[executable_key], prompt, self.options["model"],

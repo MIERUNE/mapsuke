@@ -45,7 +45,8 @@ def shown(dialog, provider, *names):
             and not dialog.rows[provider][name][1].isHidden()}
 
 
-ROWS = ("executable", "base_url", "api_auth", "api_key", "authcfg", "aws_auth", "bedrock_key", "region", "custom_model")
+ROWS = ("executable", "base_url", "api_auth", "api_key", "authcfg", "aws_auth", "aws_access_key_id", "aws_secret",
+        "bedrock_key", "region", "custom_model")
 
 # Settings from before the connection choice move to it: an API key meant the API, else the CLI.
 QSettings().setValue("mapsuke/claude_endpoint", "default")
@@ -93,7 +94,7 @@ for provider in ("claude", "codex"):
     # Bedrock: AWS credentials or a Bedrock API key, and the Region.
     bedrock = "bedrock" if provider == "claude" else "amazon-bedrock"
     dialog.endpoints[provider].setCurrentIndex(dialog.endpoints[provider].findData(bedrock))
-    assert shown(dialog, provider, *ROWS) == {"aws_auth", "region", "custom_model"}
+    assert shown(dialog, provider, *ROWS) == {"aws_auth", "aws_access_key_id", "aws_secret", "region", "custom_model"}
     dialog.fields[provider]["aws_auth"].setCurrentIndex(1)
     assert shown(dialog, provider, *ROWS) == {"aws_auth", "bedrock_key", "region", "custom_model"}
     dialog.fields[provider]["aws_auth"].setCurrentIndex(0)
@@ -219,7 +220,17 @@ with patch.object(QMessageBox, "warning") as warning:
     key_dialog.accept()  # No Bedrock API key yet
 assert warning.called and key_dialog.result() == 0
 key_dialog.keys["codex_bedrock"][0].setText("bedrock-smoke-key")
+# An access key ID needs its secret; empty, the AWS credentials come from the environment.
+key_dialog.endpoints["claude"].setCurrentIndex(key_dialog.endpoints["claude"].findData("bedrock"))
+key_dialog.fields["claude"]["aws_access_key_id"].setText("AKSMOKE")
+with patch.object(QMessageBox, "warning") as warning:
+    key_dialog.accept()
+assert warning.called and key_dialog.result() == 0
+key_dialog.keys["claude_aws_secret"][0].setText("aws-secret-smoke")
 key_dialog.accept()
+assert credentials.api_key("claude_aws_secret") == "aws-secret-smoke"
+assert key_dialog.options()["claude_aws_access_key_id"] == "AKSMOKE"
+assert credentials.remove_api_key("claude_aws_secret")
 assert credentials.api_key("claude") == "endpoint-smoke-key"
 assert credentials.api_key("codex_bedrock") == "bedrock-smoke-key" and not credentials.has_api_key("codex")
 assert key_dialog.options()["codex_aws_auth"] == "bedrock_key"
