@@ -10,7 +10,7 @@ from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
 from .api import ApiAgent, list_models
-from .api_protocol import official_service, stored_key_name, uses_api
+from .api_protocol import claude_model_row, official_service, stored_key_name, uses_api
 from .credentials import api_key
 from .protocol import build_prompt
 from .environment import environment
@@ -243,7 +243,15 @@ class AgentSession(QObject):
         return None
 
     def effort_available(self):
-        return has_effort(self.options["provider"], self.options["model"])
+        provider = self.options["provider"]
+        if provider == "claude" and uses_api(self.options, provider):
+            # The Messages API body carries effort only for table models that take it.
+            try:
+                row = claude_model_row(self.api_model())
+            except ValueError:
+                return False
+            return bool(row and row.effort)
+        return has_effort(provider, self.options["model"])
 
     def set_model(self, model):
         if self.running:
