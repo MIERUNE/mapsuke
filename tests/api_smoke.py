@@ -80,6 +80,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data[start:start + 7])
             self.wfile.flush()
 
+    def do_GET(self):
+        calls.append({"path": self.path, "headers": {name.lower(): value for name, value in self.headers.items()}})
+        ids = ["gpt-6-sol", "text-embedding-9"] if self.path == "/v1/models" else ["claude-sonnet-5"]
+        self.send(200, json.dumps({"data": [{"id": model} for model in ids]}).encode(), "application/json")
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         # Header name casing differs between Qt builds.
@@ -125,6 +130,9 @@ def locally(*args):
 
 
 api.endpoint_request = locally
+real_models_request = api.models_request
+api.models_request = lambda *args: (local + "/" + real_models_request(*args)[0].split("/", 3)[3],
+                                    real_models_request(*args)[1])
 
 
 def wait_until(predicate, seconds=15):
@@ -221,6 +229,13 @@ with tempfile.TemporaryDirectory() as directory:
     assert call["path"] == "/v1/responses" and call["headers"]["authorization"] == "Bearer sk-openai-smoke"
     assert call["body"]["model"] == "gpt-smoke" and call["body"]["store"] is False
     assert call["body"]["tools"] == [{"type": "web_search"}]
+    # The official API lists the account's models with the same key, once.
+    ready = []
+    assert session.listed_api_models(lambda: ready.append(True)) is None
+    wait_until(lambda: ready)
+    assert session.listed_api_models(None) == {"gpt-6-sol", "text-embedding-9"}
+    assert calls[-1]["path"] == "/v1/models" and calls[-1]["headers"]["authorization"] == "Bearer sk-openai-smoke"
+    assert len([call for call in calls if call["path"] == "/v1/models"]) == 1
     assert session.context_usage["tokens"] == 42
     session.update_settings({"codex_endpoint": "amazon-bedrock", "codex_custom_model": "openai.gpt-smoke"})
     assert turn(session, "mantle") == "Codex OK", session.messages

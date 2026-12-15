@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 from mapsuke.core import model_compat
-from mapsuke.core.model_compat import _capabilities, known_models, listed_codex_models, picker_models, unavailable_reason
+from mapsuke.core.model_compat import (_capabilities, is_listed, known_models, listed_codex_models, picker_models,
+                                       unavailable_reason)
 from mapsuke.core.models import DEFAULT_CHOICE, Model
 
 
@@ -78,17 +79,35 @@ class ModelCompatibilityTests(unittest.TestCase):
             cli = Path(directory) / "claude"
             cli.write_text("#!/bin/sh\necho '2.1.238 (Claude Code)'\n")
             cli.chmod(0o755)
-            picked = picker_models("claude", str(cli), True, "")
+            picked = picker_models("claude", str(cli), "cli", "")
             self.assertEqual(picked[-1], DEFAULT_CHOICE)
             self.assertIn(("Claude Sonnet 5", "claude-sonnet-5"), picked)
             self.assertNotIn("claude-opus-5-5", [model for _, model in picked])
             # The official API lists its custom model first, once.
-            picked = picker_models("claude", str(cli), True, "claude-sonnet-5")
+            picked = picker_models("claude", str(cli), "cli", "claude-sonnet-5")
             self.assertEqual(picked[0], ("claude-sonnet-5", "claude-sonnet-5"))
             self.assertEqual([model for _, model in picked].count("claude-sonnet-5"), 1)
-            self.assertEqual(picker_models("claude", str(cli), False, "custom-id"),
+            self.assertEqual(picker_models("claude", str(cli), None, "custom-id"),
                              [("custom-id", "custom-id"), DEFAULT_CHOICE])
-            self.assertEqual(picker_models("codex", str(cli), False, ""), [DEFAULT_CHOICE])
+            self.assertEqual(picker_models("codex", str(cli), None, ""), [DEFAULT_CHOICE])
+
+    def test_api_picker_offers_its_table_narrowed_to_what_the_api_lists(self):
+        # The API needs no CLI, and the version gate does not apply.
+        picked = [model for _, model in picker_models("claude", "/missing/claude", "api", "")]
+        self.assertEqual(picked[0], "claude-opus-5-5")
+        self.assertEqual(picked[-1], "")
+        listed = {"claude-sonnet-5", "claude-haiku-4-5-20251001", "claude-opus-5-5-preview"}
+        picked = [model for _, model in picker_models("claude", "/missing/claude", "api", "", listed=listed)]
+        self.assertEqual(picked, ["claude-sonnet-5", "claude-haiku-4-5-20251001", ""])
+        picked = [model for _, model in picker_models("codex", "/missing/codex", "api", "", listed={"gpt-6-sol"})]
+        self.assertEqual(picked, ["gpt-6-sol", ""])
+        self.assertIn("gpt-6-sol", known_models("codex", "/missing/codex", api=True))
+
+    def test_listed_matches_dated_snapshots_only(self):
+        self.assertTrue(is_listed("claude-sonnet-4-5", {"claude-sonnet-4-5-20250929"}))
+        self.assertTrue(is_listed("gpt-6-sol", {"gpt-6-sol-2026-11-02"}))
+        self.assertFalse(is_listed("claude-sonnet-5", {"claude-sonnet-5-5"}))
+        self.assertFalse(is_listed("gpt-6-sol", {"gpt-6-sol-mini"}))
 
     def test_uninspectable_cli_does_not_guess(self):
         self.assertIsNone(unavailable_reason("claude", "/missing/claude", "claude-opus-5-5"))

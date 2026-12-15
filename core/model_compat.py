@@ -9,7 +9,7 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
-from .models import CLAUDE_CHOICES, DEFAULT_CHOICE, MODELS, codex_models, min_claude_version
+from .models import CLAUDE, CLAUDE_CHOICES, DEFAULT_CHOICE, MODELS, OPENAI, codex_models, min_claude_version
 
 
 def _binary_key(executable):
@@ -76,10 +76,17 @@ def listed_codex_models(executable, on_ready=None):
     return None
 
 
-def known_models(provider, executable):
-    """Map IDs to Model rows without running the CLI; Codex has none until it is listed."""
+def api_table(provider):
+    """The Model rows of the provider's own API, newest first."""
+    return CLAUDE if provider == "claude" else OPENAI
+
+
+def known_models(provider, executable, api=False):
+    """Map IDs to Model rows without running the CLI; Codex's CLI has none until it is listed."""
     if provider != "codex":
         return MODELS
+    if api:
+        return {model.id: model for model in OPENAI}
     key = ("codex",) + _binary_key(executable)
     return {model.id: model for model in (_capabilities(*key) if key in _inspected else None) or ()}
 
@@ -95,11 +102,24 @@ def offered_models(provider, executable, on_ready=None):
     return [(label, model, unavailable_reason(provider, executable, model)) for label, model in CLAUDE_CHOICES]
 
 
-def picker_models(provider, executable, official, custom_model, on_ready=None):
-    """Return (label, ID) for the chat picker: the custom model, what the official service
-    offers with this CLI, then Default."""
+def is_listed(model, listed):
+    """Whether an API's model list has the ID, also as a dated snapshot such as claude-haiku-4-5-20251001."""
+    snapshot = re.compile(re.escape(model) + r"-\d{4}-?\d{2}-?\d{2}")
+    return model in listed or any(snapshot.fullmatch(entry) for entry in listed)
+
+
+def picker_models(provider, executable, connection, custom_model, on_ready=None, listed=None):
+    """Return (label, ID) for the chat picker: the custom model, the models offered, then Default.
+
+    connection: "cli" offers what the CLI can run; "api" (the provider's own API) offers its
+    table, only the models in listed once the API has listed them; None offers none.
+    """
     custom = [(custom_model, custom_model)] if custom_model else []
-    if not official:
-        return custom + [DEFAULT_CHOICE]
-    return custom + [(label, model) for label, model, issue in offered_models(provider, executable, on_ready)
-                     if not issue and model != custom_model] + [DEFAULT_CHOICE]
+    if connection == "cli":
+        offered = [(label, model) for label, model, issue in offered_models(provider, executable, on_ready)
+                   if not issue]
+    elif connection == "api":
+        offered = [(row.label, row.id) for row in api_table(provider) if listed is None or is_listed(row.id, listed)]
+    else:
+        offered = []
+    return custom + [entry for entry in offered if entry[1] != custom_model] + [DEFAULT_CHOICE]

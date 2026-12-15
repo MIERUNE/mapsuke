@@ -12,8 +12,33 @@ from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
 from ..i18n import tr
 from .api_protocol import (ClaudeTurn, EventStream, OpenAITurn, ServerSentEvents, claude_body,
-                           endpoint_request, openai_body)
+                           endpoint_request, model_ids, models_request, openai_body)
 from .protocol import InvalidResponse, build_system_prompt, parse_response, partial_strings
+
+
+def list_models(provider, api_key, authcfg, done):
+    """List the models of the provider's own API; done() gets their IDs, or None on failure."""
+    url, headers = models_request(provider, api_key)
+    request = QNetworkRequest(QUrl(url))
+    for name, value in headers.items():
+        request.setRawHeader(name.encode("ascii"), value.encode("utf-8"))
+    if authcfg:
+        ok, request = QgsApplication.authManager().updateNetworkRequest(request, authcfg)
+        if not ok:
+            done(None)
+            return
+    reply = QgsNetworkAccessManager.instance().get(request)
+
+    def finished():
+        ids = None
+        if reply.error() == QNetworkReply.NetworkError.NoError:
+            try:
+                ids = model_ids(json.loads(bytes(reply.readAll())))
+            except ValueError:
+                pass
+        reply.deleteLater()
+        done(ids)
+    reply.finished.connect(finished)
 
 
 class ApiAgent(QObject):

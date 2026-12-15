@@ -9,7 +9,7 @@ from pathlib import Path
 from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
-from .api import ApiAgent
+from .api import ApiAgent, list_models
 from .api_protocol import official_service, stored_key_name, uses_api
 from .credentials import api_key
 from .protocol import build_prompt
@@ -45,6 +45,9 @@ def new_message(role, text, code=""):
     return {"role": role, "text": text, "code": code, "question": "", "choices": [],
             "path_request": "", "path_suggestion": "", "suggestion": "", "approval": ""}
 
+
+# (provider, QGIS authentication config ID) -> model IDs its API lists, or None while listing or after a failure.
+LISTED_MODELS = {}
 
 class AgentSession(QObject):
     # Transcript entries, by index into messages.
@@ -207,7 +210,36 @@ class AgentSession(QObject):
 
     def known_models(self):
         provider = self.options["provider"]
-        return known_models(provider, self.options["codex_executable" if provider == "codex" else "executable"])
+        return known_models(provider, self.options["codex_executable" if provider == "codex" else "executable"],
+                            api=self.options[provider + "_endpoint"] == "api")
+
+    def listed_api_models(self, on_ready):
+        """The model IDs the provider's own API lists for this account, or None until listed.
+
+        Listing never prompts for the QGIS master password: it starts only once the
+        authentication database is unlocked, such as by the first request. on_ready()
+        runs when a listing ends; a failed one stays None until the settings change.
+        """
+        provider = self.options["provider"]
+        if self.options[provider + "_endpoint"] != "api" or not official_service(self.options, provider):
+            return None
+        authcfg = self.options[provider + "_authcfg"] if self.options[provider + "_api_auth"] == "authcfg" else ""
+        cache_key = (provider, authcfg)
+        if cache_key in LISTED_MODELS:
+            return LISTED_MODELS[cache_key]
+        if not QgsApplication.authManager().masterPasswordIsSet():
+            return None
+        name = stored_key_name(self.options, provider)
+        key = api_key(name) if name else ""
+        if name and not key:
+            return None
+        LISTED_MODELS[cache_key] = None
+
+        def done(ids):
+            LISTED_MODELS[cache_key] = ids
+            on_ready()
+        list_models(provider, key, authcfg, done)
+        return None
 
     def effort_available(self):
         return has_effort(self.options["provider"], self.options["model"])
@@ -249,6 +281,7 @@ class AgentSession(QObject):
             settings.setValue("mapsuke/consented_approval_mode", mode if mode != "ask" else "")
 
     def update_settings(self, values):
+        LISTED_MODELS.clear()  # A new key or configuration may list other models.
         active_provider = self.options["provider"]
         next_options = {**self.options, **values}
         changed_routes = {provider for provider in ("claude", "codex")

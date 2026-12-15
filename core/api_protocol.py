@@ -135,6 +135,20 @@ def openai_body(transcript, system, model, effort="", fast=False, web_search=Fal
     return body
 
 
+def models_request(provider, api_key):
+    """Return (url, headers) that list the models of the provider's own API."""
+    if provider == "claude":
+        headers = {"anthropic-version": "2023-06-01", **({"x-api-key": api_key} if api_key else {})}
+        return ANTHROPIC_BASE_URL + "/models?limit=1000", headers
+    return OPENAI_BASE_URL + "/models", {"authorization": "Bearer " + api_key} if api_key else {}
+
+
+def model_ids(data):
+    """The IDs in a model list from either API."""
+    entries = data.get("data") if isinstance(data, dict) else None
+    return {entry["id"] for entry in entries or () if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
+
+
 # Amazon Bedrock
 
 def _ini(path, section, key):

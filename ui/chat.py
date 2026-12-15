@@ -692,7 +692,7 @@ class SettingsDialog(QDialog):
         self.model_grids = {}
         self.provider_models = {"claude": [], "codex": []}
         self.disabled_models = options.get("disabled_models", [])
-        self.models_inspected.connect(self.show_models)
+        self.models_inspected.connect(self.show_inspected)
         self.auth_help = {}
         self.endpoints = {}
         # Per provider: field name -> the widget, and field name -> (widget, its label) for showing rows.
@@ -766,6 +766,7 @@ class SettingsDialog(QDialog):
             self.endpoints[provider] = endpoint
             self.fields[provider] = fields
             self.rows[provider] = rows
+            endpoint.currentIndexChanged.connect(lambda index, provider=provider: self.update_model_checks(provider))
             for changed in (endpoint.currentIndexChanged, api_auth.currentIndexChanged,
                             aws_auth.currentIndexChanged, base_url.textChanged):
                 changed.connect(lambda *args, provider=provider: self.update_service_fields(provider))
@@ -947,8 +948,13 @@ class SettingsDialog(QDialog):
         Claude's models are known up front; Codex's come from the CLI, so its list
         fills in once inspected. Other services disable the whole list.
         """
+        from ..core.model_compat import api_table
         from ..core.models import CLAUDE_CHOICES
         executable = self.provider_executable(provider)
+        if self.endpoints[provider].currentData() == "api":
+            # The API's own table; the chat picker narrows it to what the API lists.
+            self.show_models(provider, executable, [(row.label, row.id, None) for row in api_table(provider)])
+            return
         if shutil.which(os.path.expanduser(executable)) is None:
             missing = tr("Executable not found: ") + executable
             self.show_models(provider, executable,
@@ -966,6 +972,11 @@ class SettingsDialog(QDialog):
             self.models_inspected.emit(provider, executable, entries)
         except RuntimeError:
             pass  # The dialog closed first.
+
+    def show_inspected(self, provider, executable, entries):
+        """Show a CLI's models unless the connection changed to the API meanwhile."""
+        if self.endpoints[provider].currentData() != "api":
+            self.show_models(provider, executable, entries)
 
     def show_models(self, provider, executable, entries):
         """Lay out (label, ID, issue) entries, keeping the checks of models still listed."""

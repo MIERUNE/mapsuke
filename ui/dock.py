@@ -413,6 +413,9 @@ class AgentDock(QDockWidget):
     def set_busy(self, busy):
         session = self.session
         if not busy:
+            # The first request unlocks the QGIS authentication database, so the API can list models now.
+            session.listed_api_models(self.on_models_inspected)
+        if not busy:
             self.show_wait_indicator(False)
         # Input stays open while busy; messages sent then are queued by the session.
         self.input.setPlaceholderText(
@@ -585,9 +588,11 @@ class AgentDock(QDockWidget):
         provider = session.options["provider"]
         executable = session.options["codex_executable" if provider == "codex" else "executable"]
         api = uses_api(session.options, provider)
-        for label, model in picker_models(provider, executable, official_service(session.options, provider),
+        connection = ("api" if api else "cli") if official_service(session.options, provider) else None
+        for label, model in picker_models(provider, executable, connection,
                                           session.options[provider + "_custom_model"] if api else "",
-                                          self.on_models_inspected):
+                                          self.on_models_inspected,
+                                          session.listed_api_models(self.on_models_inspected)):
             if model not in session.options["disabled_models"]:
                 self.model_selector.addItem(label, model)
         index = self.model_selector.findData(session.options["model"])
