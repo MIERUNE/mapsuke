@@ -313,7 +313,7 @@ JA = {
     "Skill: cartography": "スキル: 地図デザイン",
     "Skill: export results": "スキル: 結果のエクスポート",
     "The model declined this request.": "モデルがこのリクエストを断りました。",
-    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS の認証情報が見つかりません。AWS_BEARER_TOKEN_BEDROCK か AWS アクセスキーを設定してください。SSO などの AWS プロファイルを使う場合は、QGIS の Python に boto3 をインストールしてください。",
+    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS の認証情報が見つかりません。AWS_BEARER_TOKEN_BEDROCK か AWS アクセスキーを設定してください。SSO などの AWS プロファイルを使う場合は、QGIS の Python に boto3 をインストールしてください。",  # nosec B105
     "Invalid Bedrock event stream": "Bedrock のイベントストリームが不正です",
     "The model declined: ": "モデルが応答を断りました: ",
     "Could not read AWS credentials: ": "AWS の認証情報を読み込めませんでした: ",
@@ -676,7 +676,7 @@ TR = {
     "Skill: cartography": "Beceri: kartografya",
     "Skill: export results": "Beceri: sonuçları dışa aktarma",
     "The model declined this request.": "Model bu isteği reddetti.",
-    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS kimlik bilgileri bulunamadı. AWS_BEARER_TOKEN_BEDROCK veya AWS erişim anahtarlarını ayarlayın; SSO ve diğer AWS profilleri için QGIS'in Python'una boto3 yükleyin.",
+    "No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, or install boto3 in QGIS's Python for SSO and other AWS profiles.": "AWS kimlik bilgileri bulunamadı. AWS_BEARER_TOKEN_BEDROCK veya AWS erişim anahtarlarını ayarlayın; SSO ve diğer AWS profilleri için QGIS'in Python'una boto3 yükleyin.",  # nosec B105
     "Invalid Bedrock event stream": "Geçersiz Bedrock olay akışı",
     "The model declined: ": "Model reddetti: ",
     "Could not read AWS credentials: ": "AWS kimlik bilgileri okunamadı: ",
