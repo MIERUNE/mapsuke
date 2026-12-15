@@ -39,6 +39,22 @@ CLAUDE_RETIRED = (
 )
 MODELS = {model.id: model for model in CLAUDE + CLAUDE_RETIRED}
 
+# The OpenAI API's models for Codex, which the API lists without labels or limits.
+# Copied from the catalog of Codex CLI 0.175.0 (`codex debug models`), 2026-12-15.
+OPENAI = (
+    Model("GPT-6.2-Sol", "gpt-6.2-sol", 500_000, None, None, True),
+    Model("GPT-6.3-Astra", "gpt-6.3-astra", 272_000, None, None, True),
+    Model("GPT-6.2-Astra", "gpt-6.2-astra", 272_000, None, None, True),
+    Model("GPT-6.1 Terra", "gpt-6.1-terra", 500_000, None, None, True),
+    Model("GPT-6.1-Sol", "gpt-6.1-sol", 500_000, None, None, True),
+    Model("GPT-6-Astra", "gpt-6-astra", 272_000, None, None, True),
+    Model("GPT-6-Sol", "gpt-6-sol", 272_000, None, None, True),
+    Model("GPT-6-Luna", "gpt-6-luna", 272_000, None, None, True),
+    Model("GPT-5.6-Sol", "gpt-5.6-sol", 272_000, None, None, True),
+    Model("GPT-5.6-Terra", "gpt-5.6-terra", 272_000, None, None, True),
+    Model("GPT-5.6-Luna", "gpt-5.6-luna", 272_000, None, None, True),
+)
+
 # Picker entries as (label, ID); the empty ID follows the CLI's own default.
 CLAUDE_CHOICES = tuple((model.label, model.id) for model in CLAUDE)
 DEFAULT_CHOICE = (tr("Default"), "")
@@ -66,9 +82,9 @@ def min_claude_version(model):
     return known and known.min_cli
 
 
-def has_fast_mode(endpoint, known):
-    """Fast mode needs the default service and a model row that offers it."""
-    return endpoint == "default" and bool(known and known.fast)
+def has_fast_mode(official, known):
+    """Fast mode needs the CLI or the provider's own API, and a model row that offers it."""
+    return official and bool(known and known.fast)
 
 
 def has_effort(provider, model):

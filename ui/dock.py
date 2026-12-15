@@ -12,6 +12,7 @@ from ..core.session import AgentSession, user_text
 from .session_picker import SessionPicker
 from .icons import icon
 from ..core.usage import context_meter
+from ..core.api_protocol import official_service, uses_api
 from ..core.model_compat import picker_models, unavailable_reason
 
 
@@ -412,6 +413,9 @@ class AgentDock(QDockWidget):
     def set_busy(self, busy):
         session = self.session
         if not busy:
+            # The first request unlocks the QGIS authentication database, so the API can list models now.
+            session.listed_api_models(self.on_models_inspected)
+        if not busy:
             self.show_wait_indicator(False)
         # Input stays open while busy; messages sent then are queued by the session.
         self.input.setPlaceholderText(
@@ -583,15 +587,18 @@ class AgentDock(QDockWidget):
         self.model_selector.clear()
         provider = session.options["provider"]
         executable = session.options["codex_executable" if provider == "codex" else "executable"]
-        endpoint = session.options[provider + "_endpoint"]
-        for label, model in picker_models(provider, executable, endpoint,
-                                          session.options.get(provider + "_custom_model", ""), self.on_models_inspected):
+        api = uses_api(session.options, provider)
+        connection = ("api" if api else "cli") if official_service(session.options, provider) else None
+        for label, model in picker_models(provider, executable, connection,
+                                          session.options[provider + "_custom_model"] if api else "",
+                                          self.on_models_inspected,
+                                          session.listed_api_models(self.on_models_inspected)):
             if model not in session.options["disabled_models"]:
                 self.model_selector.addItem(label, model)
         index = self.model_selector.findData(session.options["model"])
         if index < 0:
             # Keep the saved choice visible, but prevent an incompatible request.
-            issue = unavailable_reason(provider, executable, session.options["model"])
+            issue = None if api else unavailable_reason(provider, executable, session.options["model"])
             label = tr("Unavailable: ") if issue else tr("Previous setting: ")
             self.model_selector.addItem(label + session.options["model"], session.options["model"])
             if issue:

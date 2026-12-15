@@ -9,13 +9,15 @@ from pathlib import Path
 from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
-from .credentials import api_key, auth_headers
+from .api import ApiAgent, list_models
+from .api_protocol import claude_model_row, official_service, stored_key_name, uses_api
+from .credentials import api_key
 from .protocol import build_prompt
 from .environment import environment
 from .processing_provider import IMAGE_LIMIT, prepare_image
 from .runtime import QgisRuntime
 from .session_store import SessionStore
-from .model_compat import known_models, unavailable_reason
+from .model_compat import custom_models, known_models, unavailable_reason
 from .models import default_effort, has_effort, has_fast_mode
 import json
 from uuid import uuid4
@@ -43,6 +45,9 @@ def new_message(role, text, code=""):
     return {"role": role, "text": text, "code": code, "question": "", "choices": [],
             "path_request": "", "path_suggestion": "", "suggestion": "", "approval": ""}
 
+
+# (provider, QGIS authentication config ID) -> model IDs its API lists, or None while listing or after a failure.
+LISTED_MODELS = {}
 
 class AgentSession(QObject):
     # Transcript entries, by index into messages.
@@ -78,14 +83,21 @@ class AgentSession(QObject):
         super().__init__(parent)
         self.runtime = QgisRuntime(iface)
         session_path = Path(session_path or default_session_path())
-        self.agent = AgentProcess(self, workdir=session_path.parent / "claude-workspace")
-        self.agent.session_opened.connect(self.on_session_opened)
-        self.agent.completed.connect(self.on_response)
-        self.agent.usage_updated.connect(self.on_usage_updated)
-        self.agent.failed.connect(self.on_failure)
-        self.agent.invalid_response.connect(self.on_invalid_response)
-        self.agent.progress.connect(self.on_progress)
-        self.agent.login_required.connect(self.on_login_required)
+        # API keys and Bedrock call the API directly; subscriptions run the CLI. self.agent is
+        # whichever handled the latest request, so stopping reaches the one in flight.
+        self.cli = AgentProcess(self, workdir=session_path.parent / "claude-workspace")
+        self.api = ApiAgent(self)
+        for agent in (self.cli, self.api):
+            agent.session_opened.connect(self.on_session_opened)
+            agent.completed.connect(self.on_response)
+            agent.usage_updated.connect(self.on_usage_updated)
+            agent.failed.connect(self.on_failure)
+            agent.invalid_response.connect(self.on_invalid_response)
+            agent.progress.connect(self.on_progress)
+            agent.login_required.connect(self.on_login_required)
+        self.agent = self.cli
+        # The API conversation, kept as the CLI keeps its session; see api_protocol.
+        self.api_messages = []
         settings = QSettings()
         self.options = {"executable": settings.value("mapsuke/executable", default_executable()),
                         "approval_mode": settings.value("mapsuke/approval_mode", "ask")}
@@ -108,19 +120,29 @@ class AgentSession(QObject):
         self.options["claude_connectors"] = {}
         self.options["enable_connectors"] = True
         self.options["custom_prompt"] = settings.value("mapsuke/custom_prompt", "")
-        # "subscription" uses the CLI's own sign-in; "api_key" passes the key stored in QGIS.
         for provider in ("claude", "codex"):
             self.options[provider + "_web_search"] = settings.value("mapsuke/" + provider + "_web_search", False, type=bool)
-            auth = settings.value("mapsuke/" + provider + "_auth", "subscription")
-            self.options[provider + "_auth"] = auth if auth in ("subscription", "api_key") else "subscription"
-            endpoint = settings.value("mapsuke/" + provider + "_endpoint", "default")
-            choices = ("default", "bedrock") if provider == "claude" else (
-                "default", "amazon-bedrock-runtime", "amazon-bedrock", "openai-compatible")
-            self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "default"
-            self.options[provider + "_custom_model"] = settings.value("mapsuke/" + provider + "_custom_model", "")
-        # The OpenAI-compatible service: a Responses API base URL and an optional QGIS auth config ID.
-        self.options["codex_base_url"] = settings.value("mapsuke/codex_base_url", "")
-        self.options["codex_authcfg"] = settings.value("mapsuke/codex_authcfg", "")
+            endpoint = settings.value("mapsuke/" + provider + "_endpoint", "cli")
+            # Earlier releases: "default" with subscription or API-key auth, and Codex's "openai-compatible".
+            if endpoint in ("default", "openai-compatible"):
+                if endpoint == "openai-compatible":
+                    settings.setValue("mapsuke/" + provider + "_api_auth", "authcfg")
+                else:
+                    settings.remove("mapsuke/" + provider + "_base_url")
+                endpoint = "api" if endpoint == "openai-compatible" or settings.value(
+                    "mapsuke/" + provider + "_auth") == "api_key" else "cli"
+                settings.setValue("mapsuke/" + provider + "_endpoint", endpoint)
+                settings.remove("mapsuke/" + provider + "_auth")
+            choices = ("cli", "api", "bedrock") if provider == "claude" else (
+                "cli", "api", "amazon-bedrock-runtime", "amazon-bedrock")
+            self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "cli"
+            for key, choices in (("api_auth", ("api_key", "authcfg")), ("aws_auth", ("aws", "bedrock_key"))):
+                value = settings.value("mapsuke/" + provider + "_" + key, choices[0])
+                self.options[provider + "_" + key] = value if value in choices else choices[0]
+            # base_url: empty for the provider's own API. authcfg: QGIS authentication config ID.
+            # aws_access_key_id: empty for the AWS credentials from the environment; its secret is in the auth DB.
+            for key in ("custom_model", "base_url", "authcfg", "region", "aws_access_key_id"):
+                self.options[provider + "_" + key] = settings.value("mapsuke/" + provider + "_" + key, "")
         self.options["notifications"] = settings.value("mapsuke/notifications", True, type=bool)
         # Hidden rather than enabled, so models added in later releases appear by default.
         self.options["disabled_models"] = json.loads(settings.value("mapsuke/disabled_models", "[]"))
@@ -184,15 +206,52 @@ class AgentSession(QObject):
     # Settings
 
     def fast_mode_available(self):
-        return has_fast_mode(self.options[self.options["provider"] + "_endpoint"],
+        return has_fast_mode(official_service(self.options, self.options["provider"]),
                              self.known_models().get(self.options["model"]))
 
     def known_models(self):
         provider = self.options["provider"]
-        return known_models(provider, self.options["codex_executable" if provider == "codex" else "executable"])
+        return known_models(provider, self.options["codex_executable" if provider == "codex" else "executable"],
+                            api=self.options[provider + "_endpoint"] == "api")
+
+    def listed_api_models(self, on_ready):
+        """The model IDs the provider's own API lists for this account, or None until listed.
+
+        Listing never prompts for the QGIS master password: it starts only once the
+        authentication database is unlocked, such as by the first request. on_ready()
+        runs when a listing ends; a failed one stays None until the settings change.
+        """
+        provider = self.options["provider"]
+        if self.options[provider + "_endpoint"] != "api" or not official_service(self.options, provider):
+            return None
+        authcfg = self.options[provider + "_authcfg"] if self.options[provider + "_api_auth"] == "authcfg" else ""
+        cache_key = (provider, authcfg)
+        if cache_key in LISTED_MODELS:
+            return LISTED_MODELS[cache_key]
+        if not QgsApplication.authManager().masterPasswordIsSet():
+            return None
+        name = stored_key_name(self.options, provider)
+        key = api_key(name) if name else ""
+        if name and not key:
+            return None
+        LISTED_MODELS[cache_key] = None
+
+        def done(ids):
+            LISTED_MODELS[cache_key] = ids
+            on_ready()
+        list_models(provider, key, authcfg, done)
+        return None
 
     def effort_available(self):
-        return has_effort(self.options["provider"], self.options["model"])
+        provider = self.options["provider"]
+        if provider == "claude" and uses_api(self.options, provider):
+            # The Messages API body carries effort only for table models that take it.
+            try:
+                row = claude_model_row(self.api_model())
+            except ValueError:
+                return False
+            return bool(row and row.effort)
+        return has_effort(provider, self.options["model"])
 
     def set_model(self, model):
         if self.running:
@@ -231,19 +290,23 @@ class AgentSession(QObject):
             settings.setValue("mapsuke/consented_approval_mode", mode if mode != "ask" else "")
 
     def update_settings(self, values):
+        LISTED_MODELS.clear()  # A new key or configuration may list other models.
         active_provider = self.options["provider"]
         next_options = {**self.options, **values}
         changed_routes = {provider for provider in ("claude", "codex")
                           if self.options[provider + "_endpoint"] != next_options[provider + "_endpoint"]}
+        changed_backend = uses_api(self.options, active_provider) != uses_api(next_options, active_provider)
         self.options.update(values)
         settings = QSettings()
         for provider in changed_routes:
             settings.setValue("mapsuke/" + ("codex_model" if provider == "codex" else "model"), "")
-        if active_provider in changed_routes:
-            # Native CLI sessions cannot be resumed against a different model service.
+        if active_provider in changed_routes or changed_backend:
+            # Native CLI sessions cannot be resumed against a different model service, or by
+            # the API; the next request sends the whole history instead.
             self.agent_started = False
             self.native_session_id = str(uuid4()) if active_provider == "claude" else None
             self.sent_history = 0
+        if active_provider in changed_routes:
             self.options["model"] = ""
         for key, value in values.items():
             if key not in ("claude_skills", "claude_connectors", "enable_skills", "enable_connectors"):
@@ -264,14 +327,15 @@ class AgentSession(QObject):
         if not (message or attachments):
             return False
         executable_key = "codex_executable" if self.options["provider"] == "codex" else "executable"
-        if not self.options[executable_key]:
-            self.log(tr("Error"), self.agent_label + tr(" executable path is required"))
-            return False
-        issue = unavailable_reason(self.options["provider"], self.options[executable_key],
-                                   self.options["model"])
-        if issue:
-            self.log(tr("Error"), issue + tr(". Choose another model or update the CLI."))
-            return False
+        if not uses_api(self.options, self.options["provider"]):
+            if not self.options[executable_key]:
+                self.log(tr("Error"), self.agent_label + tr(" executable path is required"))
+                return False
+            issue = unavailable_reason(self.options["provider"], self.options[executable_key],
+                                       self.options["model"])
+            if issue:
+                self.log(tr("Error"), issue + tr(". Choose another model or update the CLI."))
+                return False
         entry = {"role": "user", "content": message}
         if attachments:
             entry["attachments"] = attachments
@@ -370,18 +434,36 @@ class AgentSession(QObject):
             self.request_history_end = len(self.history)
             if len(prompt.encode("utf-8")) > 500000:
                 raise ValueError(tr("Conversation limit reached. Start a new session."))
-            executable_key = "codex_executable" if self.options["provider"] == "codex" else "executable"
+            provider = self.options["provider"]
+            executable_key = "codex_executable" if provider == "codex" else "executable"
             key = ""
-            endpoint = self.options[self.options["provider"] + "_endpoint"]
-            if endpoint == "default" and self.options[self.options["provider"] + "_auth"] == "api_key":
-                key = api_key(self.options["provider"])
+            endpoint = self.options[provider + "_endpoint"]
+            key_name = stored_key_name(self.options, provider)
+            if key_name:
+                key = api_key(key_name)
                 if not key:
-                    raise ValueError(tr("No API key is available. Enter one in Mapsuke settings or switch to subscription sign-in."))
-            headers = {}
-            if endpoint == "openai-compatible":
-                if not self.options["codex_base_url"]:
-                    raise ValueError(tr("Enter the base URL of the OpenAI-compatible API in Mapsuke settings."))
-                headers = auth_headers(self.options["codex_authcfg"])
+                    raise ValueError(tr("No API key is available. Enter one in Mapsuke settings."))
+            aws_keys = None
+            if key_name == provider + "_aws_secret":
+                aws_keys, key = (self.options[provider + "_aws_access_key_id"], key, ""), ""
+            effort = self.options["effort"] if self.effort_available() else ""
+            fast_mode = self.options["fast_mode"] and self.fast_mode_available()
+            if uses_api(self.options, provider):
+                if not self.agent_started:
+                    self.api_messages = []
+                self.agent = self.api
+                api = endpoint == "api"
+                # Bedrock and compatible servers offer no hosted web search Mapsuke can rely on.
+                self.api.request(self.api_messages, prompt, images, provider, endpoint, self.api_model(),
+                                 api_key=key, effort=effort, fast_mode=fast_mode,
+                                 web_search=self.options[provider + "_web_search"] and official_service(self.options, provider),
+                                 custom_prompt=self.options["custom_prompt"],
+                                 base_url=self.options[provider + "_base_url"] if api else "",
+                                 authcfg=self.options[provider + "_authcfg"]
+                                 if api and self.options[provider + "_api_auth"] == "authcfg" else "",
+                                 region="" if api else self.options[provider + "_region"], aws_keys=aws_keys)
+                return
+            self.agent = self.cli
             self.agent.request(self.options[executable_key], prompt, self.options["model"],
                                self.native_session_id or self.session_id, resume=self.agent_started,
                                provider=self.options["provider"],
@@ -391,12 +473,21 @@ class AgentSession(QObject):
                                web_search=self.options[self.options["provider"] + "_web_search"],
                                enable_connectors=self.options["enable_connectors"],
                                codex_capabilities=self.options["codex_capabilities"],
-                               effort=self.options["effort"] if self.effort_available() else "",
-                               fast_mode=self.options["fast_mode"] and self.fast_mode_available(),
-                               custom_prompt=self.options["custom_prompt"], images=images, api_key=key,
-                               endpoint=endpoint, base_url=self.options["codex_base_url"], headers=headers)
+                               effort=effort, fast_mode=fast_mode,
+                               custom_prompt=self.options["custom_prompt"], images=images)
         except Exception as exc:
             self.on_failure(str(exc))
+
+    def api_model(self):
+        """The model for an API call, which has no CLI default to fall back on."""
+        provider = self.options["provider"]
+        model = self.options["model"] or next(iter(custom_models(self.options[provider + "_custom_model"])), "")
+        if not model and official_service(self.options, provider):
+            # Claude's table and Codex's catalog list the newest model first.
+            model = next(iter(self.known_models()), "")
+        if not model:
+            raise ValueError(tr("Choose a model. API calls have no default model."))
+        return model
 
     def on_session_opened(self, session_id):
         # An init event means the CLI owns this session, including interrupted turns.
@@ -597,7 +688,9 @@ class AgentSession(QObject):
                    "draft": self.draft, "interrupted": self.running,
                    "agent_started": self.agent_started, "sent_history": self.sent_history,
                    "provider": self.options["provider"], "native_session_id": self.native_session_id,
-                   "model_service": {"endpoint": self.options[self.options["provider"] + "_endpoint"]},
+                   "model_service": {"endpoint": self.options[self.options["provider"] + "_endpoint"],
+                                     "api": uses_api(self.options, self.options["provider"])},
+                   "api_messages": self.api_messages,
                    "context_usage": self.context_usage,
                    "codex_capabilities": self.options["codex_capabilities"],
                    "claude_skills": self.options["claude_skills"],
@@ -634,11 +727,17 @@ class AgentSession(QObject):
         self.agent_started = payload.get("agent_started", False)
         self.native_session_id = payload.get("native_session_id")
         self.options["model"] = payload.get("model", "")
-        saved_endpoint = payload.get("model_service", {}).get("endpoint", "default")
-        if saved_endpoint != self.options[self.options["provider"] + "_endpoint"]:
+        self.api_messages = payload.get("api_messages", [])
+        service = payload.get("model_service", {})
+        # Earlier releases saved "default" for both the CLI and an API key, and "openai-compatible".
+        saved = {"default": "api" if service.get("api") else "cli", "openai-compatible": "api"}.get(
+            service.get("endpoint", "default"), service.get("endpoint"))
+        moved = saved != self.options[self.options["provider"] + "_endpoint"]
+        if moved or service.get("api", False) != uses_api(self.options, self.options["provider"]):
             self.agent_started = False
             self.native_session_id = str(uuid4()) if self.options["provider"] == "claude" else None
             self.sent_history = 0
+        if moved:
             self.options["model"] = ""
         self.options["effort"] = payload.get("effort") or default_effort(self.options["provider"], self.options["model"])
         self.options["fast_mode"] = payload.get("fast_mode", False)
@@ -720,6 +819,7 @@ class AgentSession(QObject):
         self.agent_started = False
         self.native_session_id = None
         self.sent_history = 0
+        self.api_messages = []
         self.session_id = None
         self.session_title = ""
         self.context_usage = None
@@ -747,5 +847,6 @@ class AgentSession(QObject):
         if self.running:
             self.cancel()
         self.save()
-        self.agent.close()
+        self.cli.close()
+        self.api.close()
         self.store.close()
