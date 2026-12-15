@@ -336,9 +336,11 @@ JA = {
     "From environment variables or ~/.aws when empty": "空欄なら環境変数か~/.awsから読み込みます",
     "Access key ID": "アクセスキーID",
     "Secret access key": "シークレットアクセスキー",
-    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "MapsukeがAmazon Bedrockを直接呼び出します。認証には、ここに入力したアクセスキーを使います。空欄なら、QGISから見つかるAWS認証情報（環境変数、~/.aws、boto3）を使います。Bedrock APIキーも選べます。シークレットはQGIS認証データベースに暗号化して保存されます。BedrockのモデルIDを下に入力してください。",
-    "Model IDs for the model picker, separated by commas": "モデル選択欄に追加するモデルID（カンマ区切り）",
+    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Add Bedrock model IDs to the custom model IDs.": "MapsukeがAmazon Bedrockを直接呼び出します。認証には、ここに入力したアクセスキーを使います。空欄なら、QGISから見つかるAWS認証情報（環境変数、~/.aws、boto3）を使います。Bedrock APIキーも選べます。シークレットはQGIS認証データベースに暗号化して保存されます。BedrockのモデルIDは「任意のモデルID」に追加してください。",
     "Custom model IDs": "任意のモデルID",
+    "Model ID to add to the model picker": "モデル選択欄に追加するモデルID",
+    "Add": "追加",
+    "Remove": "削除",
 }
 
 # The Processing help is one Qt-facing message, assembled from adjacent literals.
@@ -697,9 +699,11 @@ TR = {
     "From environment variables or ~/.aws when empty": "Boşsa ortam değişkenlerinden veya ~/.aws'den okunur",
     "Access key ID": "Erişim anahtarı kimliği",
     "Secret access key": "Gizli erişim anahtarı",
-    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below.": "Mapsuke, Amazon Bedrock'u doğrudan çağırır: burada girilen erişim anahtarıyla, bu boşsa QGIS için bulunan AWS kimlik bilgileriyle (ortam değişkenleri, ~/.aws veya boto3) ya da bir Bedrock API anahtarıyla. Gizli bilgiler QGIS kimlik doğrulama veritabanında şifreli olarak saklanır. Aşağıya bir Bedrock model kimliği girin.",
-    "Model IDs for the model picker, separated by commas": "Model seçicisi için model kimlikleri, virgülle ayrılmış",
+    "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. Secrets are stored encrypted in the QGIS authentication database. Add Bedrock model IDs to the custom model IDs.": "Mapsuke, Amazon Bedrock'u doğrudan çağırır: burada girilen erişim anahtarıyla, bu boşsa QGIS için bulunan AWS kimlik bilgileriyle (ortam değişkenleri, ~/.aws veya boto3) ya da bir Bedrock API anahtarıyla. Gizli bilgiler QGIS kimlik doğrulama veritabanında şifreli olarak saklanır. Bedrock model kimliklerini özel model kimliklerine ekleyin.",
     "Custom model IDs": "Özel model kimlikleri",
+    "Model ID to add to the model picker": "Model seçicisine eklenecek model kimliği",
+    "Add": "Ekle",
+    "Remove": "Kaldır",
 }
 
 TR[PROCESSING_HELP] = "".join((

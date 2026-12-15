@@ -159,8 +159,18 @@ for provider, mode in (("claude", "bedrock"), ("codex", "amazon-bedrock-runtime"
     selector = dialog.endpoints[provider]
     selector.setCurrentIndex(selector.findData(mode))
     assert selector.currentData() == mode
-dialog.fields["claude"]["custom_model"].setText("claude-test")
-dialog.fields["codex"]["custom_model"].setText("global.openai.gpt-6-sol")
+# Custom model IDs: added one by one, removed by selection, and a typed ID counts on OK.
+models = dialog.fields["claude"]["custom_model"]
+for text in ("claude-test", "us.anthropic.old-v1:0, claude-test"):
+    models.entry.setText(text)
+    models.add_button.click()
+assert models.listed() == ["claude-test", "us.anthropic.old-v1:0"] and not models.entry.text()
+assert not models.remove_button.isEnabled()
+models.list.item(1).setSelected(True)
+models.remove_button.click()
+assert models.listed() == ["claude-test"]
+dialog.fields["codex"]["custom_model"].entry.setText("global.openai.gpt-6-sol")
+assert dialog.options()["codex_custom_model"] == "global.openai.gpt-6-sol"
 if "--screenshot" in sys.argv:
     dialog.provider_tabs.setCurrentWidget(dialog.provider_pages["claude"])
     dialog.show()

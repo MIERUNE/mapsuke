@@ -14,7 +14,8 @@ from qgis.gui import QgsAuthConfigSelect, QgsCodeEditorPython
 from qgis.PyQt.Qsci import QsciScintilla
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QPen, QTextOption
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                                QAbstractItemView, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                                QLineEdit, QListWidget, QMessageBox,
                                 QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QSplitterHandle,
                                 QTabWidget, QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 
@@ -669,6 +670,53 @@ class ChatTranscript(QScrollArea):
         return "\n".join(b.role.text() + "\n" + b.message.text() for b in self.messages)
 
 
+class ModelIdList(QWidget):
+    """The custom model IDs: a list, and a field with buttons to add and remove IDs."""
+
+    def __init__(self, text):
+        from ..core.model_compat import custom_models
+        super().__init__()
+        self.split = custom_models
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.list = QListWidget()
+        self.list.setAccessibleName(tr("Custom model IDs"))
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.list.setMaximumHeight(96)
+        self.list.addItems(custom_models(text))
+        layout.addWidget(self.list)
+        row = QHBoxLayout()
+        self.entry = QLineEdit()
+        self.entry.setPlaceholderText(tr("Model ID to add to the model picker"))
+        self.add_button = QPushButton(tr("Add"))
+        self.remove_button = QPushButton(tr("Remove"))
+        self.remove_button.setEnabled(False)
+        row.addWidget(self.entry)
+        row.addWidget(self.add_button)
+        row.addWidget(self.remove_button)
+        layout.addLayout(row)
+        self.add_button.clicked.connect(self.add)
+        self.remove_button.clicked.connect(self.remove)
+        self.list.itemSelectionChanged.connect(
+            lambda: self.remove_button.setEnabled(bool(self.list.selectedItems())))
+
+    def listed(self):
+        return [self.list.item(row).text() for row in range(self.list.count())]
+
+    def add(self):
+        present = self.listed()
+        self.list.addItems([model for model in self.split(self.entry.text()) if model not in present])
+        self.entry.clear()
+
+    def remove(self):
+        for item in self.list.selectedItems():
+            self.list.takeItem(self.list.row(item))
+
+    def ids(self):
+        """The listed IDs, then any typed but not yet added, as OK may be pressed before Add."""
+        return list(dict.fromkeys(self.listed() + self.split(self.entry.text())))
+
+
 class SettingsDialog(QDialog):
     models_inspected = pyqtSignal(str, str, list)
 
@@ -764,9 +812,7 @@ class SettingsDialog(QDialog):
             region = QLineEdit(options.get(provider + "_region", ""))
             region.setPlaceholderText(tr("From the AWS configuration"))
             add_row("region", tr("Region"), region)
-            custom_model = QLineEdit(options.get(provider + "_custom_model", ""))
-            custom_model.setPlaceholderText(tr("Model IDs for the model picker, separated by commas"))
-            add_row("custom_model", tr("Custom model IDs"), custom_model)
+            add_row("custom_model", tr("Custom model IDs"), ModelIdList(options.get(provider + "_custom_model", "")))
             self.endpoints[provider] = endpoint
             self.fields[provider] = fields
             self.rows[provider] = rows
@@ -943,7 +989,8 @@ class SettingsDialog(QDialog):
             self.auth_help[provider].setText(tr(
                 "Mapsuke calls Amazon Bedrock directly with the access key entered here, the AWS credentials "
                 "found for QGIS (environment variables, ~/.aws or boto3) when it is empty, or a Bedrock API key. "
-                "Secrets are stored encrypted in the QGIS authentication database. Enter a Bedrock model ID below."))
+                "Secrets are stored encrypted in the QGIS authentication database. "
+                "Add Bedrock model IDs to the custom model IDs."))
 
     def provider_executable(self, provider):
         return (self.codex_executable if provider == "codex" else self.executable).text().strip()
@@ -1079,7 +1126,10 @@ class SettingsDialog(QDialog):
                    for provider, fields in self.fields.items() for name in ("api_auth", "aws_auth")},
                 **{provider + "_" + name: fields[name].text().strip()
                    for provider, fields in self.fields.items()
-                   for name in ("base_url", "region", "custom_model", "aws_access_key_id")},
+                   for name in ("base_url", "region", "aws_access_key_id")},
+                # Saved as one comma-separated setting, as a single ID was before.
+                **{provider + "_custom_model": ", ".join(fields["custom_model"].ids())
+                   for provider, fields in self.fields.items()},
                 **{provider + "_authcfg": fields["authcfg"].configId() for provider, fields in self.fields.items()},
                 # Keep hidden models the dialog does not list, such as Codex models the CLI did not list now.
                 "disabled_models": [model for model in self.disabled_models if model not in self.model_checks] +
