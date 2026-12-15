@@ -682,7 +682,7 @@ class SettingsDialog(QDialog):
         self.provider_tabs = QTabWidget()
         layout.addWidget(self.provider_tabs)
         from ..core.agent import default_codex_executable
-        from ..core.credentials import has_api_key
+        from ..core.api_protocol import ANTHROPIC_BASE_URL, OPENAI_BASE_URL
         from .capability_tabs import CapabilityTabs, CodexCapabilityTabs
         self.executable = QLineEdit(options["executable"])
         self.codex_executable = QLineEdit(options.get("codex_executable", default_codex_executable()))
@@ -693,16 +693,13 @@ class SettingsDialog(QDialog):
         self.provider_models = {"claude": [], "codex": []}
         self.disabled_models = options.get("disabled_models", [])
         self.models_inspected.connect(self.show_models)
-        self.auth = {}
-        self.default_auth = {}
-        self.api_keys = {}
-        self.api_key_rows = {}
-        self.api_key_labels = {}
         self.auth_help = {}
-        self.auth_rows = {}
         self.endpoints = {}
-        self.custom_model_labels = {}
-        self.custom_models = {}
+        # Per provider: field name -> the widget, and field name -> (widget, its label) for showing rows.
+        self.fields = {}
+        self.rows = {}
+        # Stored key name ("claude", "codex_bedrock", …) -> (line edit, delete button).
+        self.keys = {}
         self.web_search = {}
         for provider, label, editor, browse_slot in (
                 ("codex", "Codex", self.codex_executable, self.browse_codex),
@@ -714,71 +711,69 @@ class SettingsDialog(QDialog):
             general_layout = QVBoxLayout(general)
             tabs.addTab(general, tr("General"))
             form = QFormLayout()
-            path_row = QHBoxLayout()
-            browse = QPushButton(tr("Browse…"))
-            browse.clicked.connect(browse_slot)
-            path_row.addWidget(editor)
-            path_row.addWidget(browse)
-            form.addRow(tr("Executable"), path_row)
+            fields, rows = {}, {}
+
+            def add_row(name, title, field, fields=fields, rows=rows, form=form):
+                form.addRow(title, field)
+                fields[name] = field
+                rows[name] = (field, form.labelForField(field))
+
             endpoint = QComboBox()
-            endpoint.addItem(tr("Default"), "default")
+            endpoint.addItem(tr("CLI ({0})").format("Claude Code" if provider == "claude" else "Codex"), "cli")
             if provider == "claude":
+                endpoint.addItem("Anthropic API", "api")
                 endpoint.addItem("Amazon Bedrock", "bedrock")
             else:
+                endpoint.addItem("OpenAI API", "api")
                 endpoint.addItem("Amazon Bedrock Runtime", "amazon-bedrock-runtime")
                 endpoint.addItem("Amazon Bedrock Mantle", "amazon-bedrock")
-                endpoint.addItem(tr("OpenAI compatible"), "openai-compatible")
-            endpoint.setCurrentIndex(max(0, endpoint.findData(options.get(provider + "_endpoint", "default"))))
-            form.addRow(tr("Model service"), endpoint)
-            auth = QComboBox()
-            saved_auth = options.get(provider + "_auth", "subscription")
-            # Other services choose their own auth; keep Default's preference while switching services.
-            self.default_auth[provider] = saved_auth if saved_auth in ("subscription", "api_key") else "subscription"
-            form.addRow(tr("Authentication"), auth)
-            key = QLineEdit()
-            key.setEchoMode(QLineEdit.EchoMode.Password)
-            key.setAccessibleName(label + tr(" API key"))
-            # The stored key is not decrypted here, so opening settings never prompts for the master password.
-            key.setPlaceholderText(tr("Saved. Enter a new key to replace it.") if has_api_key(provider) else
-                                   ("sk-ant-…" if provider == "claude" else "sk-…"))
-            forget = QPushButton(tr("Delete saved key"))
-            forget.setEnabled(has_api_key(provider))
-            forget.clicked.connect(lambda checked=False, provider=provider: self.forget_api_key(provider))
-            key_row = QWidget()
-            key_layout = QHBoxLayout(key_row)
-            key_layout.setContentsMargins(0, 0, 0, 0)
-            key_layout.addWidget(key)
-            key_layout.addWidget(forget)
-            form.addRow(tr("API key"), key_row)
+            endpoint.setCurrentIndex(max(0, endpoint.findData(options.get(provider + "_endpoint", "cli"))))
+            form.addRow(tr("Connection"), endpoint)
+            path_row = QWidget()
+            path_layout = QHBoxLayout(path_row)
+            path_layout.setContentsMargins(0, 0, 0, 0)
+            browse = QPushButton(tr("Browse…"))
+            browse.clicked.connect(browse_slot)
+            path_layout.addWidget(editor)
+            path_layout.addWidget(browse)
+            add_row("executable", tr("Executable"), path_row)
+            base_url = QLineEdit(options.get(provider + "_base_url", ""))
+            base_url.setPlaceholderText(ANTHROPIC_BASE_URL if provider == "claude" else OPENAI_BASE_URL)
+            base_url.setToolTip(tr("Leave empty for the official API, or enter the URL of a compatible server."))
+            add_row("base_url", tr("Base URL"), base_url)
+            api_auth = QComboBox()
+            api_auth.addItem(tr("API key"), "api_key")
+            api_auth.addItem(tr("QGIS authentication"), "authcfg")
+            api_auth.setCurrentIndex(max(0, api_auth.findData(options.get(provider + "_api_auth", "api_key"))))
+            add_row("api_auth", tr("Authentication"), api_auth)
+            add_row("api_key", tr("API key"), self.key_row(provider, "sk-ant-…" if provider == "claude" else "sk-…"))
+            # Offers "No authentication" itself; core.api applies the config to each request.
+            authcfg = QgsAuthConfigSelect()
+            authcfg.setConfigId(options.get(provider + "_authcfg", ""))
+            add_row("authcfg", tr("QGIS authentication"), authcfg)
+            aws_auth = QComboBox()
+            aws_auth.addItem(tr("AWS credentials"), "aws")
+            aws_auth.addItem(tr("Bedrock API key"), "bedrock_key")
+            aws_auth.setCurrentIndex(max(0, aws_auth.findData(options.get(provider + "_aws_auth", "aws"))))
+            add_row("aws_auth", tr("Authentication"), aws_auth)
+            add_row("bedrock_key", tr("Bedrock API key"), self.key_row(provider + "_bedrock", ""))
+            region = QLineEdit(options.get(provider + "_region", ""))
+            region.setPlaceholderText(tr("From the AWS configuration"))
+            add_row("region", tr("Region"), region)
             custom_model = QLineEdit(options.get(provider + "_custom_model", ""))
             custom_model.setPlaceholderText(tr("Optional model ID for the model picker"))
-            form.addRow(tr("Custom model ID"), custom_model)
-            if provider == "codex":
-                self.base_url = QLineEdit(options.get("codex_base_url", ""))
-                self.base_url.setPlaceholderText("http://localhost:8000/v1")
-                form.addRow(tr("Base URL"), self.base_url)
-                # Offers "No authentication" itself; core.api applies the config to each request.
-                self.authcfg = QgsAuthConfigSelect()
-                self.authcfg.setConfigId(options.get("codex_authcfg", ""))
-                form.addRow(tr("QGIS authentication"), self.authcfg)
-                self.compatible_rows = [(self.base_url, form.labelForField(self.base_url)),
-                                        (self.authcfg, form.labelForField(self.authcfg))]
-            self.auth_rows[provider] = (auth, form.labelForField(auth))
+            add_row("custom_model", tr("Custom model ID"), custom_model)
             self.endpoints[provider] = endpoint
-            self.custom_models[provider] = custom_model
-            self.custom_model_labels[provider] = form.labelForField(custom_model)
-            self.auth[provider] = auth
-            self.api_keys[provider] = (key, forget)
-            self.api_key_rows[provider] = key_row
-            self.api_key_labels[provider] = form.labelForField(key_row)
+            self.fields[provider] = fields
+            self.rows[provider] = rows
+            for changed in (endpoint.currentIndexChanged, api_auth.currentIndexChanged,
+                            aws_auth.currentIndexChanged, base_url.textChanged):
+                changed.connect(lambda *args, provider=provider: self.update_service_fields(provider))
             general_layout.addLayout(form)
             help_text = QLabel()
             help_text.setWordWrap(True)
             general_layout.addWidget(help_text)
             self.auth_help[provider] = help_text
-            auth.currentIndexChanged.connect(
-                lambda index, provider=provider: self.update_auth_fields(provider, auth_changed=True))
-            endpoint.currentIndexChanged.connect(lambda index, provider=provider: self.update_auth_fields(provider))
             web_search = QCheckBox(tr("Allow WebSearch + WebFetch") if provider == "claude" else tr("Allow WebSearch"))
             web_search.setChecked(options.get(provider + "_web_search", False))
             web_search.setToolTip(
@@ -802,7 +797,6 @@ class SettingsDialog(QDialog):
             self.model_lists[provider] = model_list
             editor.editingFinished.connect(lambda provider=provider: self.update_model_checks(provider))
             self.update_model_checks(provider)
-            self.update_auth_fields(provider)
             general_layout.addStretch()
         general_page = QWidget()
         general_layout = QVBoxLayout(general_page)
@@ -887,53 +881,62 @@ class SettingsDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        active_path = self.codex_executable if self.provider == "codex" else self.executable
-        active_path.textChanged.connect(lambda text: buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(text.strip())))
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(active_path.text().strip()))
+        for provider in self.endpoints:
+            self.update_service_fields(provider)
         layout.addWidget(buttons)
 
-    def update_auth_fields(self, provider, auth_changed=False):
+    def key_row(self, name, placeholder):
+        """A password field for a key stored encrypted in the QGIS authentication database."""
+        from ..core.credentials import has_api_key
+        key = QLineEdit()
+        key.setEchoMode(QLineEdit.EchoMode.Password)
+        key.setAccessibleName(tr("API key"))
+        # The stored key is not decrypted here, so opening settings never prompts for the master password.
+        key.setPlaceholderText(tr("Saved. Enter a new key to replace it.") if has_api_key(name) else placeholder)
+        forget = QPushButton(tr("Delete saved key"))
+        forget.setEnabled(has_api_key(name))
+        forget.clicked.connect(lambda checked=False: self.forget_api_key(name, placeholder))
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(key)
+        layout.addWidget(forget)
+        self.keys[name] = (key, forget)
+        return row
+
+    def update_service_fields(self, provider):
+        """Show the rows the chosen connection uses: the CLI's path, or the API's authentication."""
+        fields = self.fields[provider]
         endpoint = self.endpoints[provider].currentData()
-        auth = self.auth[provider]
-        if auth_changed and endpoint == "default":
-            self.default_auth[provider] = auth.currentData()
-        elif not auth_changed:
-            auth.blockSignals(True)
-            auth.clear()
-            if endpoint == "default":
-                auth.addItem(tr("Subscription (CLI sign-in)"), "subscription")
-                auth.addItem(tr("API key"), "api_key")
-                auth.setCurrentIndex(auth.findData(self.default_auth[provider]))
-            else:
-                auth.addItem(tr("AWS credentials"), "aws")
-            auth.blockSignals(False)
-        compatible = endpoint == "openai-compatible"
-        for widget in self.auth_rows[provider]:
-            widget.setVisible(not compatible)
-        if provider == "codex":
-            for field, label in self.compatible_rows:
-                field.setVisible(compatible)
-                label.setVisible(compatible)
-        self.custom_models[provider].setVisible(endpoint != "default")
-        self.custom_model_labels[provider].setVisible(endpoint != "default")
-        # Other services offer only the custom model ID, so this list would not affect the picker.
-        self.model_lists[provider].setEnabled(endpoint == "default")
-        needs_key = endpoint == "default" and auth.currentData() == "api_key"
-        self.api_key_rows[provider].setVisible(needs_key)
-        self.api_key_labels[provider].setVisible(needs_key)
-        self.api_keys[provider][0].setEnabled(needs_key)
-        if compatible:
+        api, aws = endpoint == "api", endpoint not in ("cli", "api")
+        visible = {"executable": endpoint == "cli", "base_url": api, "api_auth": api,
+                   "api_key": api and fields["api_auth"].currentData() == "api_key",
+                   "authcfg": api and fields["api_auth"].currentData() == "authcfg",
+                   "aws_auth": aws, "bedrock_key": aws and fields["aws_auth"].currentData() == "bedrock_key",
+                   "region": aws, "custom_model": endpoint != "cli"}
+        for name, (field, label) in self.rows[provider].items():
+            field.setVisible(visible[name])
+            label.setVisible(visible[name])
+        # Only the CLI and the provider's own API offer the listed models and web search.
+        official = endpoint == "cli" or (api and not fields["base_url"].text().strip())
+        self.model_lists[provider].setEnabled(official)
+        self.web_search[provider].setEnabled(official)
+        pages = self.provider_pages[provider]
+        for index in range(1, pages.count()):  # Skills and connectors belong to the CLI.
+            pages.setTabEnabled(index, endpoint == "cli")
+        if endpoint == "cli":
             self.auth_help[provider].setText(tr(
-                "Mapsuke calls the Responses API at this base URL directly, without the Codex CLI, "
-                "using the selected QGIS authentication configuration, or none. "
-                "Enter the server's model ID below."))
-        elif endpoint != "default":
+                "Runs the CLI with its own sign-in. Skills and connectors are available only with the CLI."))
+        elif api:
             self.auth_help[provider].setText(tr(
-                "Amazon Bedrock uses the AWS credentials or Bedrock API key and Region configured for QGIS. "
-                "Select an available Bedrock model ID below."))
+                "Mapsuke calls the API directly. Leave the base URL empty for the official API, or enter the URL "
+                "of a compatible server. API keys are stored encrypted in the QGIS authentication database; "
+                "a QGIS authentication configuration, or none, can be used instead."))
         else:
             self.auth_help[provider].setText(tr(
-                "Subscription uses the CLI sign-in. API keys are stored encrypted in the QGIS authentication database."))
+                "Mapsuke calls Amazon Bedrock directly with the AWS credentials found for QGIS (environment "
+                "variables, ~/.aws or boto3) or a Bedrock API key stored encrypted in QGIS. "
+                "Enter a Bedrock model ID below."))
 
     def provider_executable(self, provider):
         return (self.codex_executable if provider == "codex" else self.executable).text().strip()
@@ -985,34 +988,34 @@ class SettingsDialog(QDialog):
             check.deleteLater()
         self.provider_models[provider] = [model for _, model, _ in entries]
 
-    def forget_api_key(self, provider):
+    def forget_api_key(self, name, placeholder):
         from ..core.credentials import remove_api_key
-        key, forget = self.api_keys[provider]
-        if not remove_api_key(provider):
+        key, forget = self.keys[name]
+        if not remove_api_key(name):
             QMessageBox.warning(self, tr("API key"), tr("Could not delete the saved API key."))
             return
         key.clear()
-        key.setPlaceholderText("sk-ant-…" if provider == "claude" else "sk-…")
+        key.setPlaceholderText(placeholder)
         forget.setEnabled(False)
 
     def accept(self):
+        from ..core.api_protocol import stored_key_name
         from ..core.credentials import has_api_key, store_api_key
-        for provider, (key, forget) in self.api_keys.items():
-            endpoint = self.endpoints[provider].currentData()
-            needs_key = endpoint == "default" and self.auth[provider].currentData() == "api_key"
-            if needs_key and not key.text().strip() and not has_api_key(provider):
-                QMessageBox.warning(self, tr("API key"), tr("Enter an API key for this model service."))
-                key.setFocus()
-                return
-        if self.endpoints["codex"].currentData() == "openai-compatible" and not self.base_url.text().strip():
-            QMessageBox.warning(self, tr("Base URL"), tr("Enter the base URL of the OpenAI-compatible API."))
-            self.base_url.setFocus()
+        values = self.options()
+        if values[self.provider + "_endpoint"] == "cli" and not self.provider_executable(self.provider):
+            QMessageBox.warning(self, tr("Executable"), tr("Enter the path of the CLI executable."))
             return
-        for provider, (key, forget) in self.api_keys.items():
-            endpoint = self.endpoints[provider].currentData()
-            if endpoint != "default" or self.auth[provider].currentData() != "api_key" or not key.text().strip():
+        for provider in self.endpoints:
+            name = stored_key_name(values, provider)
+            if name and not self.keys[name][0].text().strip() and not has_api_key(name):
+                QMessageBox.warning(self, tr("API key"), tr("Enter an API key for this model service."))
+                self.provider_tabs.setCurrentWidget(self.provider_pages[provider])
+                self.keys[name][0].setFocus()
+                return
+        for name, (key, forget) in self.keys.items():
+            if not key.text().strip():
                 continue
-            if not store_api_key(provider, key.text()):
+            if not store_api_key(name, key.text()):
                 QMessageBox.warning(self, tr("API key"), tr("Could not save the API key. "
                                                             "Check the QGIS master password and try again."))
                 return
@@ -1053,12 +1056,13 @@ class SettingsDialog(QDialog):
                 "codex_executable": self.codex_executable.text().strip(),
                 "custom_prompt": self.custom_prompt.toPlainText().strip(),
                 "notifications": self.notifications.isChecked(),
-                "codex_base_url": self.base_url.text().strip(),
-                "codex_authcfg": self.authcfg.configId(),
                 **{provider + "_web_search": check.isChecked() for provider, check in self.web_search.items()},
-                **{provider + "_auth": value for provider, value in self.default_auth.items()},
                 **{provider + "_endpoint": choice.currentData() for provider, choice in self.endpoints.items()},
-                **{provider + "_custom_model": editor.text().strip() for provider, editor in self.custom_models.items()},
+                **{provider + "_" + name: fields[name].currentData()
+                   for provider, fields in self.fields.items() for name in ("api_auth", "aws_auth")},
+                **{provider + "_" + name: fields[name].text().strip()
+                   for provider, fields in self.fields.items() for name in ("base_url", "region", "custom_model")},
+                **{provider + "_authcfg": fields["authcfg"].configId() for provider, fields in self.fields.items()},
                 # Keep hidden models the dialog does not list, such as Codex models the CLI did not list now.
                 "disabled_models": [model for model in self.disabled_models if model not in self.model_checks] +
                                    [model for model, check in self.model_checks.items() if not check.isChecked()],

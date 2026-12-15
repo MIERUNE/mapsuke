@@ -37,7 +37,7 @@ QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, setting
 QSettings().setValue("locale/overrideFlag", True)
 QSettings().setValue("locale/userLocale", "ja_JP")
 
-from mapsuke_api_test.core import api, api_protocol, credentials
+from mapsuke_api_test.core import api, credentials
 from mapsuke_api_test.core.session import AgentSession
 
 calls = []
@@ -115,17 +115,16 @@ class Handler(BaseHTTPRequestHandler):
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 local = "http://127.0.0.1:" + str(server.server_port)
-api_protocol.ANTHROPIC_URL = local + "/v1/messages"
-api_protocol.OPENAI_URL = local + "/v1/responses"
 real_endpoint_request = api.endpoint_request
 
 
-def bedrock_locally(*args):
+def locally(*args):
+    """Send every service's request, official APIs and Bedrock alike, to the stand-in server."""
     url, headers = real_endpoint_request(*args)
     return local + "/" + url.split("/", 3)[3], headers
 
 
-api.endpoint_request = bedrock_locally
+api.endpoint_request = locally
 
 
 def wait_until(predicate, seconds=15):
@@ -153,8 +152,8 @@ with tempfile.TemporaryDirectory() as directory:
     session.login_required.connect(logins.append)
     session.restore()
     # No CLI is needed for API calls.
-    session.options.update(executable="", claude_auth="api_key", custom_prompt="Reply tersely.")
-    session.update_settings({"claude_auth": "api_key"})
+    session.options.update(executable="", custom_prompt="Reply tersely.")
+    session.update_settings({"claude_endpoint": "api"})
     image = QImage(4, 4, QImage.Format.Format_RGB32)
     image.fill(QColor("red"))
     image.save(str(Path(directory) / "red.png"))
@@ -198,9 +197,9 @@ with tempfile.TemporaryDirectory() as directory:
     assert "APIキー" in turn(session, "wrong key") and not logins, session.messages
 
     # Switching to the subscription CLI cannot resume the API conversation.
-    session.update_settings({"claude_auth": "subscription"})
+    session.update_settings({"claude_endpoint": "cli"})
     assert not session.agent_started
-    session.update_settings({"claude_auth": "api_key"})
+    session.update_settings({"claude_endpoint": "api"})
     assert credentials.store_api_key("claude", "sk-ant-smoke")
     assert turn(session, "fresh") == "Claude OK"
     assert len(calls[0]["body"]["messages"]) == 1 and "restored" in calls[0]["body"]["messages"][0]["content"][-1]["text"]
@@ -215,7 +214,7 @@ with tempfile.TemporaryDirectory() as directory:
 
     # Codex: the Responses API with the OpenAI key, then Bedrock Mantle.
     session.new_chat("codex")
-    session.update_settings({"codex_auth": "api_key", "codex_web_search": True})
+    session.update_settings({"codex_endpoint": "api", "codex_web_search": True})
     session.set_model("gpt-smoke")
     assert turn(session, "codex") == "Codex OK", session.messages
     call = calls[0]
@@ -236,7 +235,7 @@ with tempfile.TemporaryDirectory() as directory:
     config.setConfig("password", "pass")
     ok, config = QgsApplication.authManager().storeAuthenticationConfig(config)
     assert ok
-    session.update_settings({"codex_endpoint": "openai-compatible", "codex_custom_model": "local-model",
+    session.update_settings({"codex_endpoint": "api", "codex_custom_model": "local-model", "codex_api_auth": "authcfg",
                              "codex_base_url": local + "/v1/", "codex_authcfg": config.id()})
     assert turn(session, "compatible") == "Codex OK", session.messages
     assert calls[0]["path"] == "/v1/responses" and calls[0]["body"]["model"] == "local-model"
@@ -244,8 +243,13 @@ with tempfile.TemporaryDirectory() as directory:
     session.update_settings({"codex_authcfg": ""})
     assert turn(session, "no auth") == "Codex OK", session.messages
     assert "authorization" not in calls[0]["headers"]
-    session.update_settings({"codex_base_url": ""})
-    assert turn(session, "no url") != "Codex OK" and not calls
+
+    # A Bedrock API key from settings takes the place of the AWS credentials.
+    assert credentials.store_api_key("codex_bedrock", "stored-bedrock-key")
+    session.update_settings({"codex_endpoint": "amazon-bedrock", "codex_aws_auth": "bedrock_key",
+                             "codex_region": "eu-west-1"})
+    assert turn(session, "stored bedrock key") == "Codex OK", session.messages
+    assert calls[0]["headers"]["authorization"] == "Bearer stored-bedrock-key"
     session.shutdown()
 server.shutdown()
 print("PASS: API sessions")

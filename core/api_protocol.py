@@ -18,13 +18,33 @@ from ..i18n import tr
 from .models import MODELS
 from .protocol import SCHEMA
 
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-OPENAI_URL = "https://api.openai.com/v1/responses"
+ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
+OPENAI_BASE_URL = "https://api.openai.com/v1"
 
+
+# A provider's connection ("_endpoint") is "cli", "api" (its own API or a compatible server at
+# "_base_url"), or a Bedrock service: "bedrock" for Claude, "amazon-bedrock-runtime" or
+# "amazon-bedrock" (Mantle) for Codex.
 
 def uses_api(options, provider):
-    """API keys and Bedrock call the model API directly; only subscriptions go through the CLI."""
-    return options[provider + "_endpoint"] != "default" or options[provider + "_auth"] == "api_key"
+    """Only the CLI connection runs a CLI; the others call the model API directly."""
+    return options[provider + "_endpoint"] != "cli"
+
+
+def official_service(options, provider):
+    """The CLI or the provider's own API, whose models, fast mode and web search Mapsuke knows."""
+    endpoint = options[provider + "_endpoint"]
+    return endpoint == "cli" or (endpoint == "api" and not options.get(provider + "_base_url"))
+
+
+def stored_key_name(options, provider):
+    """The name of the key the connection sends from the QGIS authentication database, or None."""
+    endpoint = options[provider + "_endpoint"]
+    if endpoint == "api":
+        return provider if options[provider + "_api_auth"] == "api_key" else None
+    if endpoint != "cli" and options[provider + "_aws_auth"] == "bedrock_key":
+        return provider + "_bedrock"
+    return None
 
 
 def claude_model_row(model):
@@ -126,16 +146,33 @@ def _ini(path, section, key):
     return parser.get(section, key, fallback="").strip()
 
 
-def aws_auth():
+def _profile():
+    return os.environ.get("AWS_PROFILE") or os.environ.get("AWS_DEFAULT_PROFILE") or "default"
+
+
+def aws_region(region=""):
+    """The Region from Mapsuke's settings, else the environment, else the AWS config file."""
+    profile = _profile()
+    return (region or os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or
+            _ini(os.environ.get("AWS_CONFIG_FILE") or "~/.aws/config",
+                 "default" if profile == "default" else "profile " + profile, "region"))
+
+
+def _require_region(region):
+    if not region:
+        raise ValueError(tr("No AWS Region is set. Enter one in Mapsuke settings, "
+                            "or set AWS_REGION or a region in ~/.aws/config."))
+    return region
+
+
+def aws_auth(region=""):
     """Return (region, bearer token or None, (key, secret, session token) or None) as the CLIs find them.
 
     Order: AWS_BEARER_TOKEN_BEDROCK, then botocore's full chain when QGIS can import it,
     else static keys from the environment or the shared credentials file. Raises ValueError.
     """
-    profile = os.environ.get("AWS_PROFILE") or os.environ.get("AWS_DEFAULT_PROFILE") or "default"
-    region = (os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or
-              _ini(os.environ.get("AWS_CONFIG_FILE") or "~/.aws/config",
-                   "default" if profile == "default" else "profile " + profile, "region"))
+    profile = _profile()
+    region = aws_region(region)
     token = os.environ.get("AWS_BEARER_TOKEN_BEDROCK", "").strip()
     keys = None
     if not token:
@@ -163,9 +200,7 @@ def aws_auth():
     if not token and not keys:
         raise ValueError(tr("No AWS credentials found. Set AWS_BEARER_TOKEN_BEDROCK or AWS access keys, "
                             "or install boto3 in QGIS's Python for SSO and other AWS profiles."))
-    if not region:
-        raise ValueError(tr("No AWS Region is set. Set AWS_REGION or a region in ~/.aws/config."))
-    return region, token or None, keys
+    return _require_region(region), token or None, keys
 
 
 def sigv4_headers(method, url, body, region, service, key, secret, token, headers=None, now=None):
@@ -195,17 +230,27 @@ def sigv4_headers(method, url, body, region, service, key, secret, token, header
     return signed
 
 
-def endpoint_request(provider, endpoint, model, api_key, body, base_url=""):
-    """Return (url, headers) for a JSON body; raises ValueError when credentials are missing."""
+def endpoint_request(provider, endpoint, model, api_key, body, base_url="", region=""):
+    """Return (url, headers) for a JSON body; raises ValueError when credentials are missing.
+
+    api_key is the stored API key or Bedrock API key, or "" for none. Without one, "api" sends
+    no credentials (core.api applies a chosen QGIS authentication configuration) and Bedrock
+    uses the AWS credentials.
+    """
     headers = {"content-type": "application/json"}
-    if endpoint == "openai-compatible":
-        # Its QGIS authentication configuration is applied to the request by core.api.
-        return base_url.rstrip("/") + "/responses", headers
-    if endpoint == "default":
+    if endpoint == "api":
         if provider == "claude":
-            return ANTHROPIC_URL, {**headers, "x-api-key": api_key, "anthropic-version": "2023-06-01"}
-        return OPENAI_URL, {**headers, "authorization": "Bearer " + api_key}
-    region, token, keys = aws_auth()
+            headers["anthropic-version"] = "2023-06-01"
+            if api_key:
+                headers["x-api-key"] = api_key
+            return (base_url or ANTHROPIC_BASE_URL).rstrip("/") + "/messages", headers
+        if api_key:
+            headers["authorization"] = "Bearer " + api_key
+        return (base_url or OPENAI_BASE_URL).rstrip("/") + "/responses", headers
+    if api_key:
+        region, token, keys = _require_region(aws_region(region)), api_key, None
+    else:
+        region, token, keys = aws_auth(region)
     if provider == "claude":
         url = ("https://bedrock-runtime." + region + ".amazonaws.com/model/" + quote(model, safe="") +
                "/invoke-with-response-stream")

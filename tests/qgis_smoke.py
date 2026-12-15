@@ -1791,18 +1791,18 @@ from mapsuke_test.ui.chat import SettingsDialog
 assert QgsApplication.authManager().setMasterPassword("mapsuke-smoke", True)
 for provider in ("claude", "codex"):
     credentials.remove_api_key(provider)
-dialog = SettingsDialog({"executable": "claude", "claude_auth": "subscription"})
+dialog = SettingsDialog({"executable": "claude"})
 accepted = []
 dialog.accepted.connect(lambda: accepted.append(True))
-dialog.auth["claude"].setCurrentIndex(dialog.auth["claude"].findData("api_key"))
-assert dialog.api_keys["claude"][0].isEnabled() and not dialog.api_keys["codex"][0].isEnabled()
+dialog.endpoints["claude"].setCurrentIndex(dialog.endpoints["claude"].findData("api"))
+assert dialog.options()["claude_api_auth"] == "api_key"
 with patch.object(QMessageBox, "warning") as warned:
     dialog.accept()
 assert warned.called and not accepted
-dialog.api_keys["claude"][0].setText(" sk-ant-smoke\n")
+dialog.keys["claude"][0].setText(" sk-ant-smoke\n")
 dialog.accept()
-assert accepted and dialog.options()["claude_auth"] == "api_key"
-assert dialog.options()["codex_auth"] == "subscription"
+assert accepted and dialog.options()["claude_endpoint"] == "api"
+assert dialog.options()["codex_endpoint"] == "cli"
 assert credentials.api_key("claude") == "sk-ant-smoke" and not credentials.has_api_key("codex")
 assert credentials.store_api_key("codex", "sk-codex-smoke")
 QSettings().sync()

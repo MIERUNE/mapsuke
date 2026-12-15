@@ -9,7 +9,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from mapsuke.core import api_protocol
 from mapsuke.core.api_protocol import (ClaudeTurn, EventStream, OpenAITurn, ServerSentEvents, aws_auth,
                                        claude_body, endpoint_request, openai_body, sigv4_headers)
 
@@ -116,10 +115,24 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(body["tools"], [{"type": "web_search"}])
 
     def test_endpoints(self):
-        url, headers = endpoint_request("claude", "default", "claude-opus-5-5", "sk-ant", b"{}")
-        self.assertEqual((url, headers["x-api-key"]), (api_protocol.ANTHROPIC_URL, "sk-ant"))
-        url, headers = endpoint_request("codex", "default", "gpt", "sk-openai", b"{}")
-        self.assertEqual((url, headers["authorization"]), (api_protocol.OPENAI_URL, "Bearer sk-openai"))
+        url, headers = endpoint_request("claude", "api", "claude-opus-5-5", "sk-ant", b"{}")
+        self.assertEqual((url, headers["x-api-key"]), ("https://api.anthropic.com/v1/messages", "sk-ant"))
+        url, headers = endpoint_request("codex", "api", "gpt", "sk-openai", b"{}")
+        self.assertEqual((url, headers["authorization"]), ("https://api.openai.com/v1/responses", "Bearer sk-openai"))
+        # A compatible server, with no key: QGIS authentication (core.api) or nothing.
+        url, headers = endpoint_request("codex", "api", "m", "", b"{}", "http://localhost:8000/v1/")
+        self.assertEqual(url, "http://localhost:8000/v1/responses")
+        self.assertNotIn("authorization", headers)
+        url, headers = endpoint_request("claude", "api", "m", "", b"{}", "http://proxy/v1")
+        self.assertEqual(url, "http://proxy/v1/messages")
+        self.assertNotIn("x-api-key", headers)
+        # A Bedrock API key from settings needs no AWS credentials; the Region setting wins.
+        with patch.dict(os.environ, {"AWS_REGION": "us-east-1"}, clear=True):
+            url, headers = endpoint_request("codex", "amazon-bedrock", "m", "stored-key", b"{}", region="eu-west-1")
+        self.assertEqual((url, headers["authorization"]),
+                         ("https://bedrock-mantle.eu-west-1.api.aws/v1/responses", "Bearer stored-key"))
+        with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
+            endpoint_request("codex", "amazon-bedrock", "m", "stored-key", b"{}")
         env = {"AWS_BEARER_TOKEN_BEDROCK": "bedrock-key", "AWS_REGION": "us-east-1"}
         with patch.dict(os.environ, env, clear=True):
             url, headers = endpoint_request("claude", "bedrock", "us.anthropic.claude:0", "", b"{}")

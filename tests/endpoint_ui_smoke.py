@@ -38,6 +38,31 @@ from mapsuke_endpoint_ui_test.ui.chat import SettingsDialog
 from mapsuke_endpoint_ui_test.i18n import tr
 from qgis.PyQt.QtWidgets import QFormLayout, QMainWindow
 
+
+def shown(dialog, provider, *names):
+    """The names of the given rows that are visible."""
+    return {name for name in names if not dialog.rows[provider][name][0].isHidden()
+            and not dialog.rows[provider][name][1].isHidden()}
+
+
+ROWS = ("executable", "base_url", "api_auth", "api_key", "authcfg", "aws_auth", "bedrock_key", "region", "custom_model")
+
+# Settings from before the connection choice move to it: an API key meant the API, else the CLI.
+QSettings().setValue("mapsuke/claude_endpoint", "default")
+QSettings().setValue("mapsuke/claude_auth", "api_key")
+QSettings().setValue("mapsuke/codex_endpoint", "openai-compatible")
+QSettings().setValue("mapsuke/codex_base_url", "http://localhost:8000/v1")
+migrated = AgentSession(session_path=Path(settings_dir.name) / "migrated.sqlite3")
+assert migrated.options["claude_endpoint"] == "api" and migrated.options["claude_api_auth"] == "api_key"
+assert migrated.options["codex_endpoint"] == "api" and migrated.options["codex_api_auth"] == "authcfg"
+assert migrated.options["codex_base_url"] == "http://localhost:8000/v1"
+assert QSettings().value("mapsuke/claude_auth") is None
+migrated.shutdown()
+for key in ("claude_endpoint", "codex_endpoint", "codex_base_url", "codex_api_auth"):
+    QSettings().remove("mapsuke/" + key)
+QSettings().setValue("mapsuke/codex_endpoint", "default")
+assert AgentSession(session_path=Path(settings_dir.name) / "migrated.sqlite3").options["codex_endpoint"] == "cli"
+QSettings().remove("mapsuke/codex_endpoint")
 session = AgentSession(session_path=Path(settings_dir.name) / "sessions.sqlite3")
 session.restore()
 dialog = SettingsDialog(session.options)
@@ -46,16 +71,33 @@ assert dialog.web_search['codex'].text() == tr('Allow WebSearch')
 for provider in ("claude", "codex"):
     form = dialog.provider_pages[provider].widget(0).layout().itemAt(0).layout()
     assert isinstance(form, QFormLayout)
-    rows = [form.labelForField(widget).text() for widget in
-            (dialog.endpoints[provider], dialog.auth[provider])]
-    assert rows == [tr("Model service"), tr("Authentication")], rows
-    assert form.getWidgetPosition(dialog.endpoints[provider])[0] < form.getWidgetPosition(dialog.auth[provider])[0]
-    assert [dialog.auth[provider].itemData(i) for i in range(dialog.auth[provider].count())] == [
-        "subscription", "api_key"]
-    assert dialog.auth[provider].isEnabled()
+    assert form.labelForField(dialog.endpoints[provider]).text() == tr("Connection")
+    assert form.getWidgetPosition(dialog.endpoints[provider])[0] == 0
+    # The CLI shows only its path; skills and connectors stay available.
+    assert dialog.endpoints[provider].currentData() == "cli"
+    assert shown(dialog, provider, *ROWS) == {"executable"}
+    assert dialog.model_lists[provider].isEnabled() and dialog.web_search[provider].isEnabled()
+    assert all(dialog.provider_pages[provider].isTabEnabled(i) for i in range(dialog.provider_pages[provider].count()))
+    # The API: base URL and authentication, with the key or a QGIS configuration.
+    dialog.endpoints[provider].setCurrentIndex(dialog.endpoints[provider].findData("api"))
+    assert shown(dialog, provider, *ROWS) == {"base_url", "api_auth", "api_key", "custom_model"}
+    assert not any(dialog.provider_pages[provider].isTabEnabled(i) for i in range(1, dialog.provider_pages[provider].count()))
     assert dialog.model_lists[provider].isEnabled()
-    assert dialog.api_key_rows[provider].isHidden()
-    assert dialog.custom_models[provider].isHidden()
+    dialog.fields[provider]["api_auth"].setCurrentIndex(1)
+    assert shown(dialog, provider, *ROWS) == {"base_url", "api_auth", "authcfg", "custom_model"}
+    # A compatible server has neither the official models nor web search.
+    dialog.fields[provider]["base_url"].setText("http://localhost:8000/v1")
+    assert not dialog.model_lists[provider].isEnabled() and not dialog.web_search[provider].isEnabled()
+    dialog.fields[provider]["base_url"].clear()
+    dialog.fields[provider]["api_auth"].setCurrentIndex(0)
+    # Bedrock: AWS credentials or a Bedrock API key, and the Region.
+    bedrock = "bedrock" if provider == "claude" else "amazon-bedrock"
+    dialog.endpoints[provider].setCurrentIndex(dialog.endpoints[provider].findData(bedrock))
+    assert shown(dialog, provider, *ROWS) == {"aws_auth", "region", "custom_model"}
+    dialog.fields[provider]["aws_auth"].setCurrentIndex(1)
+    assert shown(dialog, provider, *ROWS) == {"aws_auth", "bedrock_key", "region", "custom_model"}
+    dialog.fields[provider]["aws_auth"].setCurrentIndex(0)
+    dialog.endpoints[provider].setCurrentIndex(0)
 # The model list grays out what the picker hides and keeps the checks.
 with tempfile.TemporaryDirectory() as directory:
     clis = {}
@@ -83,10 +125,10 @@ with tempfile.TemporaryDirectory() as directory:
     assert gated.model_checks["claude-sonnet-5"].isEnabled() and not gated.model_checks["claude-sonnet-5"].toolTip()
     assert gated.model_checks["gpt-5.5"].isEnabled()
     assert gated.options()["disabled_models"] == []
-    # Bedrock disables the whole list; returning to Default keeps the gray-out.
+    # Bedrock disables the whole list; returning to the CLI keeps the gray-out.
     gated.endpoints["claude"].setCurrentIndex(gated.endpoints["claude"].findData("bedrock"))
     assert not gated.model_checks["claude-sonnet-5"].isEnabled()
-    gated.endpoints["claude"].setCurrentIndex(gated.endpoints["claude"].findData("default"))
+    gated.endpoints["claude"].setCurrentIndex(gated.endpoints["claude"].findData("cli"))
     assert gated.model_checks["claude-sonnet-5"].isEnabled() and not opus.isEnabled()
     gated.executable.setText(str(clis["new-claude"]))
     gated.executable.editingFinished.emit()
@@ -116,22 +158,16 @@ for provider, mode in (("claude", "bedrock"), ("codex", "amazon-bedrock-runtime"
     selector = dialog.endpoints[provider]
     selector.setCurrentIndex(selector.findData(mode))
     assert selector.currentData() == mode
-dialog.custom_models["claude"].setText("claude-test")
-dialog.custom_models["codex"].setText("global.openai.gpt-6-sol")
+dialog.fields["claude"]["custom_model"].setText("claude-test")
+dialog.fields["codex"]["custom_model"].setText("global.openai.gpt-6-sol")
 if "--screenshot" in sys.argv:
     dialog.provider_tabs.setCurrentWidget(dialog.provider_pages["claude"])
     dialog.show()
     app.processEvents()
     dialog.grab().save("/tmp/mapsuke-endpoint-settings.png")
-assert not dialog.custom_models["claude"].isHidden()
+assert shown(dialog, "claude", "custom_model")
 assert not dialog.model_lists["claude"].isEnabled() and not dialog.model_lists["codex"].isEnabled()
-assert dialog.auth["claude"].currentData() == "aws"
-assert dialog.api_key_rows["claude"].isHidden()
-assert dialog.auth["codex"].currentData() == "aws"
-assert dialog.api_key_rows["codex"].isHidden()
-assert dialog.auth["codex"].isEnabled()
 dialog.endpoints["codex"].setCurrentIndex(dialog.endpoints["codex"].findData("amazon-bedrock"))
-assert dialog.auth["codex"].currentData() == "aws" and dialog.api_key_rows["codex"].isHidden()
 dialog.endpoints["codex"].setCurrentIndex(dialog.endpoints["codex"].findData("amazon-bedrock-runtime"))
 if "--screenshot" in sys.argv:
     dialog.provider_tabs.setCurrentWidget(dialog.provider_pages["codex"])
@@ -148,14 +184,8 @@ values = dialog.options()
 assert values['claude_web_search'] is True and values['codex_web_search'] is True
 assert values["claude_endpoint"] == "bedrock"
 assert values["codex_endpoint"] == "amazon-bedrock-runtime"
-assert values["claude_auth"] == "subscription" and values["codex_auth"] == "subscription"
-dialog.endpoints["claude"].setCurrentIndex(dialog.endpoints["claude"].findData("default"))
-dialog.auth["claude"].setCurrentIndex(dialog.auth["claude"].findData("api_key"))
-dialog.endpoints["claude"].setCurrentIndex(dialog.endpoints["claude"].findData("bedrock"))
-assert dialog.options()["claude_auth"] == "api_key"
-dialog.endpoints["claude"].setCurrentIndex(dialog.endpoints["claude"].findData("default"))
-assert dialog.auth["claude"].currentData() == "api_key"
-dialog.endpoints["claude"].setCurrentIndex(dialog.endpoints["claude"].findData("bedrock"))
+assert values["claude_aws_auth"] == "aws" and values["codex_api_auth"] == "api_key"
+dialog.fields["claude"]["region"].setText("eu-west-1")
 values = dialog.options()
 session.agent_started = True
 session.native_session_id = "old-cli-session"
@@ -163,7 +193,7 @@ session.update_settings(values)
 assert session.options["model"] == ""
 assert not session.agent_started and session.native_session_id != "old-cli-session"
 assert session.options["claude_custom_model"] == "claude-test"
-assert session.options["claude_auth"] == "api_key"
+assert session.options["claude_region"] == "eu-west-1"
 restored = SettingsDialog(session.options)
 assert QSettings().value('mapsuke/claude_web_search', False, type=bool)
 assert restored.web_search["claude"].isChecked() and restored.web_search["codex"].isChecked()
@@ -173,45 +203,50 @@ restored.reject()
 assert session.options['claude_web_search'] is True and session.options['codex_web_search'] is True
 assert restored.endpoints["claude"].currentData() == "bedrock"
 assert restored.endpoints["codex"].currentData() == "amazon-bedrock-runtime"
-assert restored.auth["claude"].currentData() == "aws"
-assert restored.auth["codex"].currentData() == "aws"
+assert restored.fields["claude"]["region"].text() == "eu-west-1"
 assert restored.mierune_link.textInteractionFlags() & Qt.TextInteractionFlag.LinksAccessibleByKeyboard
-restored.endpoints["claude"].setCurrentIndex(restored.endpoints["claude"].findData("default"))
-assert restored.auth["claude"].currentData() == "api_key"
 restored.close()
 from mapsuke_endpoint_ui_test.core import credentials
 assert QgsApplication.authManager().setMasterPassword("mapsuke-endpoint-smoke", True)
 key_dialog = SettingsDialog(session.options)
-key_dialog.endpoints["claude"].setCurrentIndex(key_dialog.endpoints["claude"].findData("default"))
-key_dialog.api_keys["claude"][0].setText("endpoint-smoke-key")
+key_dialog.endpoints["claude"].setCurrentIndex(key_dialog.endpoints["claude"].findData("api"))
+key_dialog.keys["claude"][0].setText("endpoint-smoke-key")
+# A Bedrock API key is stored apart from the API key.
+key_dialog.fields["codex"]["aws_auth"].setCurrentIndex(1)
+from unittest.mock import patch
+from qgis.PyQt.QtWidgets import QMessageBox
+with patch.object(QMessageBox, "warning") as warning:
+    key_dialog.accept()  # No Bedrock API key yet
+assert warning.called and key_dialog.result() == 0
+key_dialog.keys["codex_bedrock"][0].setText("bedrock-smoke-key")
 key_dialog.accept()
 assert credentials.api_key("claude") == "endpoint-smoke-key"
-assert credentials.remove_api_key("claude")
-# OpenAI compatible: only the base URL and QGIS auth rows, and the config's headers.
+assert credentials.api_key("codex_bedrock") == "bedrock-smoke-key" and not credentials.has_api_key("codex")
+assert key_dialog.options()["codex_aws_auth"] == "bedrock_key"
+assert credentials.remove_api_key("claude") and credentials.remove_api_key("codex_bedrock")
+# A compatible server with a QGIS authentication configuration needs no key.
+compatible = SettingsDialog(session.options)
+compatible.endpoints["codex"].setCurrentIndex(compatible.endpoints["codex"].findData("api"))
+compatible.fields["codex"]["api_auth"].setCurrentIndex(compatible.fields["codex"]["api_auth"].findData("authcfg"))
+compatible.fields["codex"]["base_url"].setText("http://localhost:8000/v1")
 from qgis.core import QgsAuthMethodConfig
 config = QgsAuthMethodConfig("Basic")
 config.setName("compatible")
 config.setConfig("username", "user")
 config.setConfig("password", "pass")
 ok, config = QgsApplication.authManager().storeAuthenticationConfig(config)
-assert ok and config.id()
-compatible = SettingsDialog(session.options)
-compatible.endpoints["codex"].setCurrentIndex(compatible.endpoints["codex"].findData("openai-compatible"))
-assert compatible.auth["codex"].isHidden() and not compatible.base_url.isHidden()
-assert not compatible.authcfg.isHidden() and not compatible.custom_models["codex"].isHidden()
-from unittest.mock import patch
-from qgis.PyQt.QtWidgets import QMessageBox
-with patch.object(QMessageBox, "warning") as warning:
-    compatible.accept()  # No base URL yet
-assert warning.called and compatible.result() == 0
-compatible.base_url.setText("http://localhost:8000/v1")
-compatible.authcfg.setConfigId(config.id())
+assert ok
+compatible.fields["codex"]["authcfg"].setConfigId(config.id())
 compatible.accept()
+assert compatible.result() == 1
 values = compatible.options()
-assert values["codex_endpoint"] == "openai-compatible" and values["codex_authcfg"] == config.id()
+assert values["codex_endpoint"] == "api" and values["codex_authcfg"] == config.id()
 assert values["codex_base_url"] == "http://localhost:8000/v1"
-compatible.endpoints["codex"].setCurrentIndex(compatible.endpoints["codex"].findData("default"))
-assert not compatible.auth["codex"].isHidden() and compatible.base_url.isHidden()
+# The CLI needs its path.
+compatible = SettingsDialog({**session.options, "provider": "codex", "codex_endpoint": "cli", "codex_executable": ""})
+with patch.object(QMessageBox, "warning") as warning:
+    compatible.accept()
+assert warning.called and compatible.result() == 0
 compatible.close()
 session.shutdown()
 dialog.close()
@@ -227,16 +262,21 @@ assert dock.session.options["claude_web_search"] is True and dock.session.option
 def picker_models():
     return {dock.model_selector.itemData(index) for index in range(dock.model_selector.count())}
 assert picker_models() == {"claude-test", ""}, picker_models()
-dock.session.update_settings({"claude_endpoint": "default"})
-assert "claude-test" not in picker_models()
-dock.session.update_settings({"claude_endpoint": "bedrock"})
+dock.session.update_settings({"claude_endpoint": "cli"})
+assert "claude-test" not in picker_models() and "claude-sonnet-5" in picker_models()
+# The official API lists its models after the custom one; a compatible server only the custom one.
+dock.session.update_settings({"claude_endpoint": "api"})
+assert {"claude-test", "claude-sonnet-5"} <= picker_models()
+dock.session.update_settings({"claude_base_url": "http://localhost:4000/v1"})
+assert picker_models() == {"claude-test", ""}, picker_models()
+dock.session.update_settings({"claude_endpoint": "bedrock", "claude_base_url": ""})
 assert picker_models() == {"claude-test", ""}, picker_models()
 dock.session.new_chat("codex")
 assert dock.session.options["provider"] == "codex"
 assert picker_models() == {"global.openai.gpt-6-sol", ""}, picker_models()
 dock.session.update_settings({"codex_endpoint": "amazon-bedrock"})
 assert picker_models() == {"global.openai.gpt-6-sol", ""}, picker_models()
-dock.session.update_settings({"codex_endpoint": "default"})
+dock.session.update_settings({"codex_endpoint": "cli"})
 assert "global.openai.gpt-6-sol" not in picker_models()
 dock.session.update_settings({"claude_web_search": False, "codex_web_search": False})
 assert not QSettings().value("mapsuke/claude_web_search", True, type=bool)

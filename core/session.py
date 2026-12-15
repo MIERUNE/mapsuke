@@ -10,7 +10,7 @@ from qgis.core import QgsApplication, QgsProcessingException
 from qgis.PyQt.QtCore import QObject, QSettings, QTimer, pyqtSignal
 from .agent import AgentProcess, default_executable, default_codex_executable
 from .api import ApiAgent
-from .api_protocol import uses_api
+from .api_protocol import official_service, stored_key_name, uses_api
 from .credentials import api_key
 from .protocol import build_prompt
 from .environment import environment
@@ -117,19 +117,28 @@ class AgentSession(QObject):
         self.options["claude_connectors"] = {}
         self.options["enable_connectors"] = True
         self.options["custom_prompt"] = settings.value("mapsuke/custom_prompt", "")
-        # "subscription" uses the CLI's own sign-in; "api_key" passes the key stored in QGIS.
         for provider in ("claude", "codex"):
             self.options[provider + "_web_search"] = settings.value("mapsuke/" + provider + "_web_search", False, type=bool)
-            auth = settings.value("mapsuke/" + provider + "_auth", "subscription")
-            self.options[provider + "_auth"] = auth if auth in ("subscription", "api_key") else "subscription"
-            endpoint = settings.value("mapsuke/" + provider + "_endpoint", "default")
-            choices = ("default", "bedrock") if provider == "claude" else (
-                "default", "amazon-bedrock-runtime", "amazon-bedrock", "openai-compatible")
-            self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "default"
-            self.options[provider + "_custom_model"] = settings.value("mapsuke/" + provider + "_custom_model", "")
-        # The OpenAI-compatible service: a Responses API base URL and an optional QGIS auth config ID.
-        self.options["codex_base_url"] = settings.value("mapsuke/codex_base_url", "")
-        self.options["codex_authcfg"] = settings.value("mapsuke/codex_authcfg", "")
+            endpoint = settings.value("mapsuke/" + provider + "_endpoint", "cli")
+            # Earlier releases: "default" with subscription or API-key auth, and Codex's "openai-compatible".
+            if endpoint in ("default", "openai-compatible"):
+                if endpoint == "openai-compatible":
+                    settings.setValue("mapsuke/" + provider + "_api_auth", "authcfg")
+                else:
+                    settings.remove("mapsuke/" + provider + "_base_url")
+                endpoint = "api" if endpoint == "openai-compatible" or settings.value(
+                    "mapsuke/" + provider + "_auth") == "api_key" else "cli"
+                settings.setValue("mapsuke/" + provider + "_endpoint", endpoint)
+                settings.remove("mapsuke/" + provider + "_auth")
+            choices = ("cli", "api", "bedrock") if provider == "claude" else (
+                "cli", "api", "amazon-bedrock-runtime", "amazon-bedrock")
+            self.options[provider + "_endpoint"] = endpoint if endpoint in choices else "cli"
+            for key, choices in (("api_auth", ("api_key", "authcfg")), ("aws_auth", ("aws", "bedrock_key"))):
+                value = settings.value("mapsuke/" + provider + "_" + key, choices[0])
+                self.options[provider + "_" + key] = value if value in choices else choices[0]
+            # base_url: empty for the provider's own API. authcfg: QGIS authentication config ID.
+            for key in ("custom_model", "base_url", "authcfg", "region"):
+                self.options[provider + "_" + key] = settings.value("mapsuke/" + provider + "_" + key, "")
         self.options["notifications"] = settings.value("mapsuke/notifications", True, type=bool)
         # Hidden rather than enabled, so models added in later releases appear by default.
         self.options["disabled_models"] = json.loads(settings.value("mapsuke/disabled_models", "[]"))
@@ -193,7 +202,7 @@ class AgentSession(QObject):
     # Settings
 
     def fast_mode_available(self):
-        return has_fast_mode(self.options[self.options["provider"] + "_endpoint"],
+        return has_fast_mode(official_service(self.options, self.options["provider"]),
                              self.known_models().get(self.options["model"]))
 
     def known_models(self):
@@ -387,24 +396,27 @@ class AgentSession(QObject):
             executable_key = "codex_executable" if provider == "codex" else "executable"
             key = ""
             endpoint = self.options[provider + "_endpoint"]
-            if endpoint == "default" and self.options[provider + "_auth"] == "api_key":
-                key = api_key(provider)
+            key_name = stored_key_name(self.options, provider)
+            if key_name:
+                key = api_key(key_name)
                 if not key:
-                    raise ValueError(tr("No API key is available. Enter one in Mapsuke settings or switch to subscription sign-in."))
+                    raise ValueError(tr("No API key is available. Enter one in Mapsuke settings."))
             effort = self.options["effort"] if self.effort_available() else ""
             fast_mode = self.options["fast_mode"] and self.fast_mode_available()
-            if endpoint == "openai-compatible" and not self.options["codex_base_url"]:
-                raise ValueError(tr("Enter the base URL of the OpenAI-compatible API in Mapsuke settings."))
             if uses_api(self.options, provider):
                 if not self.agent_started:
                     self.api_messages = []
                 self.agent = self.api
-                # Bedrock offers no hosted web search to either provider.
+                api = endpoint == "api"
+                # Bedrock and compatible servers offer no hosted web search Mapsuke can rely on.
                 self.api.request(self.api_messages, prompt, images, provider, endpoint, self.api_model(),
                                  api_key=key, effort=effort, fast_mode=fast_mode,
-                                 web_search=self.options[provider + "_web_search"] and endpoint == "default",
+                                 web_search=self.options[provider + "_web_search"] and official_service(self.options, provider),
                                  custom_prompt=self.options["custom_prompt"],
-                                 base_url=self.options["codex_base_url"], authcfg=self.options["codex_authcfg"])
+                                 base_url=self.options[provider + "_base_url"] if api else "",
+                                 authcfg=self.options[provider + "_authcfg"]
+                                 if api and self.options[provider + "_api_auth"] == "authcfg" else "",
+                                 region="" if api else self.options[provider + "_region"])
                 return
             self.agent = self.cli
             self.agent.request(self.options[executable_key], prompt, self.options["model"],
@@ -424,11 +436,10 @@ class AgentSession(QObject):
     def api_model(self):
         """The model for an API call, which has no CLI default to fall back on."""
         provider = self.options["provider"]
-        if self.options[provider + "_endpoint"] != "default":
-            model = self.options["model"] or self.options[provider + "_custom_model"]
-        else:
+        model = self.options["model"] or self.options[provider + "_custom_model"]
+        if not model and official_service(self.options, provider):
             # Claude's table and Codex's catalog list the newest model first.
-            model = self.options["model"] or next(iter(self.known_models()), "")
+            model = next(iter(self.known_models()), "")
         if not model:
             raise ValueError(tr("Choose a model. API calls have no default model."))
         return model
@@ -673,7 +684,10 @@ class AgentSession(QObject):
         self.options["model"] = payload.get("model", "")
         self.api_messages = payload.get("api_messages", [])
         service = payload.get("model_service", {})
-        moved = service.get("endpoint", "default") != self.options[self.options["provider"] + "_endpoint"]
+        # Earlier releases saved "default" for both the CLI and an API key, and "openai-compatible".
+        saved = {"default": "api" if service.get("api") else "cli", "openai-compatible": "api"}.get(
+            service.get("endpoint", "default"), service.get("endpoint"))
+        moved = saved != self.options[self.options["provider"] + "_endpoint"]
         if moved or service.get("api", False) != uses_api(self.options, self.options["provider"]):
             self.agent_started = False
             self.native_session_id = str(uuid4()) if self.options["provider"] == "claude" else None

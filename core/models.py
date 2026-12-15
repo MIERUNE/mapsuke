@@ -66,9 +66,9 @@ def min_claude_version(model):
     return known and known.min_cli
 
 
-def has_fast_mode(endpoint, known):
-    """Fast mode needs the default service and a model row that offers it."""
-    return endpoint == "default" and bool(known and known.fast)
+def has_fast_mode(official, known):
+    """Fast mode needs the CLI or the provider's own API, and a model row that offers it."""
+    return official and bool(known and known.fast)
 
 
 def has_effort(provider, model):

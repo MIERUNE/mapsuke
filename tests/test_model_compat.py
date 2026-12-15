@@ -78,13 +78,17 @@ class ModelCompatibilityTests(unittest.TestCase):
             cli = Path(directory) / "claude"
             cli.write_text("#!/bin/sh\necho '2.1.238 (Claude Code)'\n")
             cli.chmod(0o755)
-            picked = picker_models("claude", str(cli), "default", "ignored")
+            picked = picker_models("claude", str(cli), True, "")
             self.assertEqual(picked[-1], DEFAULT_CHOICE)
             self.assertIn(("Claude Sonnet 5", "claude-sonnet-5"), picked)
             self.assertNotIn("claude-opus-5-5", [model for _, model in picked])
-            self.assertEqual(picker_models("claude", str(cli), "bedrock", "custom-id"),
+            # The official API lists its custom model first, once.
+            picked = picker_models("claude", str(cli), True, "claude-sonnet-5")
+            self.assertEqual(picked[0], ("claude-sonnet-5", "claude-sonnet-5"))
+            self.assertEqual([model for _, model in picked].count("claude-sonnet-5"), 1)
+            self.assertEqual(picker_models("claude", str(cli), False, "custom-id"),
                              [("custom-id", "custom-id"), DEFAULT_CHOICE])
-            self.assertEqual(picker_models("codex", str(cli), "amazon-bedrock", ""), [DEFAULT_CHOICE])
+            self.assertEqual(picker_models("codex", str(cli), False, ""), [DEFAULT_CHOICE])
 
     def test_uninspectable_cli_does_not_guess(self):
         self.assertIsNone(unavailable_reason("claude", "/missing/claude", "claude-opus-5-5"))

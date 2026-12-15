@@ -95,9 +95,11 @@ def offered_models(provider, executable, on_ready=None):
     return [(label, model, unavailable_reason(provider, executable, model)) for label, model in CLAUDE_CHOICES]
 
 
-def picker_models(provider, executable, endpoint, custom_model, on_ready=None):
-    """Return (label, ID) for the chat picker: what the CLI can run, then the CLI's Default."""
-    if endpoint != "default":
-        return ([(custom_model, custom_model)] if custom_model else []) + [DEFAULT_CHOICE]
-    return [(label, model) for label, model, issue in offered_models(provider, executable, on_ready)
-            if not issue] + [DEFAULT_CHOICE]
+def picker_models(provider, executable, official, custom_model, on_ready=None):
+    """Return (label, ID) for the chat picker: the custom model, what the official service
+    offers with this CLI, then Default."""
+    custom = [(custom_model, custom_model)] if custom_model else []
+    if not official:
+        return custom + [DEFAULT_CHOICE]
+    return custom + [(label, model) for label, model, issue in offered_models(provider, executable, on_ready)
+                     if not issue and model != custom_model] + [DEFAULT_CHOICE]
