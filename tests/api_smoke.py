@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as directory:
     call = calls[0]
     assert call["headers"]["x-api-key"] == "sk-ant-smoke" and call["headers"]["anthropic-version"] == "2023-06-01"
     body = call["body"]
-    assert body["model"] == "claude-opus-5-5" and body["stream"] and body["thinking"] == {"type": "adaptive"}
+    assert body["model"] == "claude-opus-5-6" and body["stream"] and body["thinking"] == {"type": "adaptive"}
     assert "Reply tersely." in body["system"][0]["text"]
     assert [block["type"] for block in body["messages"][0]["content"]] == ["image", "text"]
     assert "hello" in body["messages"][0]["content"][-1]["text"]
