@@ -130,6 +130,8 @@ assert QSettings().value("mapsuke/dock_open", type=bool) is True
 visible_plugin.unload()
 assert QSettings().value("mapsuke/dock_open", type=bool) is True
 visible_iface.window.close()
+assert default_effort("claude", "claude-opus-5-6") == "medium"
+assert default_effort("claude", "claude-sonnet-5-6") == "medium"
 assert default_effort("claude", "claude-opus-5-5") == "medium"
 assert default_effort("claude", "claude-sonnet-5-5") == "medium"
 assert default_effort("claude", "claude-haiku-5-5") == "medium"
@@ -915,7 +917,7 @@ assert json.loads(QSettings().value("mapsuke/disabled_models")) == ["gpt-5.4", "
 assert dock.model_selector.findData("claude-opus-4-5") < 0
 assert dock.session.options["model"] == "" and dock.model_selector.currentData() == ""
 assert QSettings().value("mapsuke/model") == ""
-assert dock.model_selector.findData("claude-sonnet-4-5") >= 0
+assert dock.model_selector.findData("claude-haiku-4-5-20251001") >= 0
 dock.session.update_settings({"disabled_models": []})
 assert dock.model_selector.findData("claude-opus-4-5") >= 0
 dock.model_selector.setCurrentIndex(dock.model_selector.findData("claude-sonnet-5"))
@@ -1013,12 +1015,12 @@ print(json.dumps({'type': 'result', 'structured_output': {'message': 'Model OK',
     cli.chmod(0o755)
     dock.session.options['executable'] = str(cli)
     dock.refresh_sessions()
-    for model in ('claude-sonnet-5-5', 'claude-haiku-5-5'):
+    for model in ('claude-sonnet-5-6', 'claude-haiku-5-5'):
         index = dock.model_selector.findData(model)
         assert index >= 0
         dock.model_selector.setCurrentIndex(index)
         assert dock.session.effort_available()
-    for model in ('claude-sonnet-5', 'claude-opus-5-5', 'claude-fable-5-2',
+    for model in ('claude-sonnet-5', 'claude-opus-5-6', 'claude-fable-5-2',
                   'claude-haiku-4-5-20251001', ''):
         dock.session.new_chat()
         dock.session.options['executable'] = str(cli)

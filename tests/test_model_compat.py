@@ -33,6 +33,8 @@ class ModelCompatibilityTests(unittest.TestCase):
             self.assertIn("2.1.293", unavailable_reason("claude", str(cli), "claude-haiku-5-5"))
             cli.write_text("#!/bin/sh\necho '2.1.293 (Claude Code)'\n")
             self.assertIsNone(unavailable_reason("claude", str(cli), "claude-haiku-5-5"))
+            for model in ("claude-opus-5-6", "claude-sonnet-5-6"):
+                self.assertIn("2.1.354", unavailable_reason("claude", str(cli), model))
             # A CLI from before Opus 4.6 still offers the 4.5 generation.
             cli.write_text("#!/bin/sh\necho '2.0.60 (Claude Code)'\n")
             self.assertIsNone(unavailable_reason("claude", str(cli), "claude-opus-4-5"))
@@ -94,7 +96,7 @@ class ModelCompatibilityTests(unittest.TestCase):
     def test_api_picker_offers_its_table_narrowed_to_what_the_api_lists(self):
         # The API needs no CLI, and the version gate does not apply.
         picked = [model for _, model in picker_models("claude", "/missing/claude", "api", "")]
-        self.assertEqual(picked[0], "claude-opus-5-5")
+        self.assertEqual(picked[0], "claude-opus-5-6")
         self.assertEqual(picked[-1], "")
         listed = {"claude-sonnet-5", "claude-haiku-4-5-20251001", "claude-opus-5-5-preview"}
         picked = [model for _, model in picker_models("claude", "/missing/claude", "api", "", listed=listed)]
